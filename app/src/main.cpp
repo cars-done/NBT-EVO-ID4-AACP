@@ -105,6 +105,7 @@
 #include "id4_bt.hpp"                     // Bluetooth service and hotspot (--id4-bt)
 #include "carplay_link.hpp"               // CarPlay: nbt-carplay's picture and keys
 #include "carplay_sound.hpp"
+#include "phone_source.hpp"                // Android Auto's sound in the car
 #include "keyframe_ask.hpp"
 #include "aa_keys.hpp"
 #include "car/ccs_config.hpp"
@@ -442,7 +443,11 @@ static void writeUiState(const char* state, int overlay, unsigned beat = 0) {
 static void onNavStatus(uint16_t id, const uint8_t* body, size_t len, void*) {
     if (*nbt::navfile::file() && body) nbt::navfile::nav_status(id, body, len);
 }
-static void onMediaStatus(uint16_t id, const uint8_t* body, size_t len, void*) { nbt::mediafile::message(id, body, len); }
+static nbt::PhoneSource g_phoneSource;          // the car plays the phone's sound again when the phone starts to play
+static void onMediaStatus(uint16_t id, const uint8_t* body, size_t len, void*) {
+    nbt::mediafile::message(id, body, len);
+    if (id == 0x8001 && body) g_phoneSource.playing(nbt::mediafile::now().state);
+}
 static volatile bool g_sessionActive = false;   // a session is running (set by connect/end callbacks)
 static nbt::SessionOwner g_owner;               // which transport that session came in on (session_owner.hpp)
 static const char* sessionKind() {
@@ -752,6 +757,7 @@ static void onSessionEnded(void* user_data) {
     if (g_video) g_video->endSession();
     nbt::navfile::ended();
     nbt::mediafile::ended();
+    g_phoneSource.ended();
 }
 
 // UsbAccessory: no new USB session (and no accessory switch) while a phone is already connected, and a USB bridge
@@ -1286,6 +1292,8 @@ int main(int argc, char* argv[]) {
         printf("[Main] driver input tracking failed to register.\n");
     if (!g_most.requireConsumer("volume", g_carVolume.attach(g_most, &onCarVolume, NULL)))
         printf("[Main] car volume input failed to start.\n");
+    if (!g_most.requireConsumer("phone's sound", g_phoneSource.attach(g_most, nbt::envFlag("NBT_PLAY_SOURCE") != 0)))
+        printf("[Sound] the car's sound source is not followed\n");
     if (!g_most.requireConsumer("gear", g_carGear.attach(g_most, &onCarGear, NULL)))
         printf("[Main] car gear failed to start.\n");
     if (!g_most.requireConsumer("keys 1 to 8", g_quickKeys.attach(g_most, &onQuickKey, NULL)))
@@ -1389,6 +1397,7 @@ int main(int argc, char* argv[]) {
         g_carplay.service();
         if (g_carplayOn) g_carFile.service();
         g_carSound.service(monoMs());
+        g_phoneSource.service(monoMs());
         if (g_carplayOn) carCallsService();
         const bool running = g_session.isActive();
         const bool external = g_session.external() != NULL;   // before act: one that ends in between must not look like a new one

@@ -108,7 +108,7 @@ python ../../firmware/make_pack.py ../../../out/wifi/firmware
 | Connection | Wireless, Wired (USB) or [Wi-Fi adapter (USB)](#usb-wi-fi-adapters). Counts from the next Restart of this entry |
 | Sound and calls | Apple CarPlay only: over CarPlay itself, or over the car's Bluetooth. Counts from the next Restart, with and without a cable |
 | Cluster | Directions in the instrument cluster and head-up display: Off, Automatic, 6WA or 6WB. Off after a new installation, so choose Automatic to see them |
-| MENU, MEDIA, TEL, NAV | They work the phone while it is on the screen, or always iDrive. MENU once: the phone's start screen. Twice: iDrive's menu; or iDrive's menu at the first press, see Settings. RADIO always opens iDrive's radio (since 1.8). **Phone counts only with the HMI version in `NBTevo_D15252I`**, and since 1.7.4 also in `NBTevo_E16202A`, `NBTevo_E16382A` and `NBTevo_E17235A` (each of the three has been seen working in a car). 1.8 adds `NBTevo_C14484J`, where MENU, MEDIA and NAV have been seen working; on others the buttons stay iDrive's |
+| MENU, MEDIA, TEL, NAV | They work the phone while it is on the screen, or always iDrive. MENU once: the phone's start screen. Twice: iDrive's menu; or iDrive's menu at the first press, see Settings. RADIO always opens iDrive's radio (since 1.8). **Phone counts only with the HMI version in `NBTevo_D15252I`**, and since 1.7.4 also in `NBTevo_E16202A`, `NBTevo_E16382A` and `NBTevo_E17235A` (each of the three has been seen working in a car). 1.8 adds `NBTevo_C14484J`, where MENU, MEDIA and NAV have been seen working. 1.8.3 adds `NBTevo_E15413A`, not in a car yet; on others the buttons stay iDrive's |
 | Settings | One page for both entries, see below |
 | Reboot head unit | Press twice. Refused while a gear is engaged or a software update runs. Since 1.8.1 this is looked at once more right before the restart, and the menu says so if it did not happen |
 
@@ -236,7 +236,7 @@ for f in nbt-aad nbt-aad-id4-cp nbt-aad-id4-bt nbt-aad-id4-wifi; do ssh -S $SOCK
 
 Only without a cable, over the car's own hotspot. It is off at first, until it has been tried in more cars.
 
-**In the next version** it is a row in the menu: **Settings** > **Faster start (test)**: On. It counts for both entries, from the next start of the car.
+**Since 1.8.3** it is a row in the menu: **Settings** > **Faster start (test)**: On. It counts for both entries, from the next start of the car.
 
 **With 1.8.2** it is a file. SSH has to be open. Connect as in way B, step 1 (also if you used the installer), then in the second window:
 

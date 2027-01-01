@@ -8,7 +8,7 @@
 // start(): commands only (op 0..8), to a ring node (0x0100..0x0FFF), never to a head-unit app or device address, with
 // the client's own registered address as the sender. Nothing else is ever sent to a function block. One exception, for the
 // function block a consumer names with allowHeadUnit(): two of its functions, op 6 only, also at a head-unit address (the
-// car's ConnectionMaster, carplay_sound.hpp). And allowExact(): single functions with one op and a range of receivers each,
+// car's ConnectionMaster, carplay_sound.hpp and phone_source.hpp). And allowExact(): single functions with one op and a range of receivers each,
 // for the iPhone's calls in the cluster and in iDrive (car/car_calls.hpp), which sends them only while that setting is on, and
 // for the iPhone's ticks in the car's Bluetooth settings (car/phone_link.hpp), only while CarPlay has its own sound and after it,
 // and for the arrival time and the distance to the destination in the cluster (id4_cluster.cpp).

@@ -35,6 +35,7 @@ SRC_test_own_video         :=
 SRC_test_media_msgs        :=
 SRC_test_mfl               :=
 SRC_test_carplay_sound     := src/most/client.cpp tests/fake_dsi_client.cpp
+SRC_test_phone_source      := src/most/client.cpp tests/fake_dsi_client.cpp
 SRC_test_car_calls         := src/most/client.cpp tests/fake_dsi_client.cpp
 SRC_test_phone_link        := src/most/client.cpp tests/fake_dsi_client.cpp
 SRC_test_car_cameras       := src/most/client.cpp tests/fake_dsi_client.cpp
@@ -118,10 +119,12 @@ $(OUT):
 
 srcs = $(addprefix $(ROOT)/,$(SRC_$(1)))
 
+# The headers in a step of their own: -MMD with several sources keeps only the last one's, and a changed header would then not be built in.
 define TEST_RULES
 $(1): $(OUT)/$(1)
 $(OUT)/$(1): $(1).cpp $$(call srcs,$(1)) | $(OUT)
-	$$(HOST_CXX) $$(CXXFLAGS) -MMD -MP -MF $$@.d -o $$@ $(1).cpp $$(call srcs,$(1)) $$(LDLIBS)
+	$$(HOST_CXX) $$(CXXFLAGS) -o $$@ $(1).cpp $$(call srcs,$(1)) $$(LDLIBS)
+	@$$(HOST_CXX) $$(CXXFLAGS) -MM -MP -MT $$@ $(1).cpp $$(call srcs,$(1)) > $$@.d
 run-$(1): $(OUT)/$(1)
 	@cd $(ROOT) && tests/$(OUT)/$(1) $$(ARGS_$(1)) > tests/$(OUT)/$(1).log 2>&1 \
 	  && echo "[PASS] $(1)" || { echo "[FAIL] $(1) (tests/$(OUT)/$(1).log)"; tail -20 tests/$(OUT)/$(1).log; exit 1; }
@@ -132,8 +135,7 @@ run-test_rhmiapp_cp4: run-test_rhmiapp_id4   # the same port and files in /tmp
 $(OUT)/test_own_video: CXXFLAGS += -I$(ROOT)/tests/qnx_stub
 $(OUT)/test_usb_direct_unplug: CXXFLAGS += -I$(ROOT)/tests/qnx_aoap
 
-# These #include aa_session.cpp or aa_session.hpp, and with several sources -MF keeps only the last one's dependencies:
-# without these lines, a change to the session or a header it pulls in would not rebuild them.
+# For the .tsan one below, which has no such step, and for stub_cryptor.hpp.
 SESSION_DEPS := $(ROOT)/src/aa_session.cpp $(ROOT)/src/aa_session.hpp $(ROOT)/src/aa_sensor_msg.hpp $(ROOT)/src/aa_proto.hpp
 $(OUT)/test_quick_keys: $(addprefix $(ROOT)/src/,quick_open.hpp car/quick_keys.hpp car/cameras.hpp most/client.hpp)
 $(OUT)/test_session_sensors: $(SESSION_DEPS) stub_cryptor.hpp

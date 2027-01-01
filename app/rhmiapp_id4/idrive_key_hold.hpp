@@ -94,6 +94,19 @@ const Range kCode1503[] = {
     { 0xaa9bb0, 0x64, 0x812b8bb7 },
     { 0xabff20, 0x2c, 0x1699aa99 },
 };
+// NBTevo_E15413A, 3D1511-501-1533B Build 33. Places from an owner's "Save logs"; not read again in the program itself. Everything is where 1533C has it
+// except the list of threads and the fourth class's tables, and the key's function calls the same places. The last one is not among the three that
+// "Save logs" prints; the key's function calls 0xb4 behind it, as in the others.
+const Range kCode1511B[] = {
+    { 0x1503a0, 0x48, 0x25740912 },
+    { 0x150e94, 0x14, 0xb68a582d },
+    { 0x151258, 0x18, 0x621ba82f },
+    { 0x1513c8, 0x38, 0x4a9e93c2 },
+    { 0x151c78, 0x38c, 0xec130edb },
+    { 0xacf2d0, 0x80, 0x1f557abb },
+    { 0xabf024, 0x64, 0x59fe9f1b },
+    { 0xad5390, 0x2c, 0x1699aa99 },
+};
 const Layout kLayouts[] = {
     { "3D1507-490-1508J", kCode, sizeof kCode / sizeof kCode[0], 0x150ea8, 0x151270, { 0x151400, 0x151e94, 0x151f04 }, 0x1a40d6c, 24,
       { { 0x1595150, 0x15951cc }, { 0x177e910, 0x177e984 }, { 0x15ea368, 0x15ea3dc }, { 0x181b9d0, 0x181ba44 } } },
@@ -103,6 +116,8 @@ const Layout kLayouts[] = {
     // the fifth class has its thread part 0x78 behind its table in both, so it is told from the other four here too
     { "3D1503-490-1440H", kCode1503, sizeof kCode1503 / sizeof kCode1503[0], 0x150c1c, 0x150fe4, { 0x151174, 0x151c08, 0x151c78 }, 0x1a18904, 24,
       { { 0x157a2c8, 0x157a344 }, { 0x1761040, 0x17610b4 }, { 0x15cee00, 0x15cee74 }, { 0x17fce58, 0x17fcecc } } },
+    { "3D1511-501-1533B", kCode1511B, sizeof kCode1511B / sizeof kCode1511B[0], 0x150ea8, 0x151270, { 0x151400, 0x151e94, 0x151f04 }, 0x1a49620, 24,
+      { { 0x159bfa0, 0x159c01c }, { 0x1785db0, 0x1785e24 }, { 0x15f11b0, 0x15f1224 }, { 0x1822ed0, 0x1822f44 } } },
 };
 #endif
 

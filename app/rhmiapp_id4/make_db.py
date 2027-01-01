@@ -13,7 +13,7 @@ NAME, ICON = ("NbtCarPlay4", "55002") if CARPLAY else ("NbtAad4", "55001")
 LANGS = {"de": "Deutsch", "en-UK": "English (UK)", "en-US": "English (US)", "es-ES": "Espanol", "es-US": "Espanol (US)",
          "fr-FR": "Francais", "fr-CA": "Francais (CA)", "it": "Italiano", "pt": "Portugues", "ru": "Русский",
          "pl": "Polski", "hu": "Hungarian", "tr": "Turkce"}
-VERSION = "1.8.2 beta"   # shown on the About page; "beta" until everything on the list works in a car
+VERSION = "1.8.3 beta"   # shown on the About page; "beta" until everything on the list works in a car
 sys.dont_write_bytecode = True
 import menu_texts
 APP, OTHER = ("Apple CarPlay", "Android Auto") if CARPLAY else ("Android Auto", "Apple CarPlay")

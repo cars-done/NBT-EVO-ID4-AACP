@@ -57,7 +57,7 @@ iDrive menu: NbtAad4, NbtCarPlay4 --> aa.sh starts and stops the programs
   only if they are the phone's (menu row). OPTION always goes through.
 - It is put in only if the code at all known places is byte for byte the known one. **Every HMI version needs its own addresses**
   (`kLayouts` in `rhmiapp_id4/idrive_key_hold.hpp`). Known: `3D1507-490-1508J` (`NBTevo_D15252I`) and `3D1511-501-1533C`, which is the same
-  file in `NBTevo_E16382A` and `NBTevo_E17235A`; "Save logs" of an `NBTevo_E16202A` shows the same version and the same places. Since 1.8 also `3D1503-490-1440H` (`NBTevo_C14484J`), from "Save logs" alone; it works in an F22. Without them iDrive's menu moves behind the phone's picture.
+  file in `NBTevo_E16382A` and `NBTevo_E17235A`; "Save logs" of an `NBTevo_E16202A` shows the same version and the same places. Since 1.8 also `3D1503-490-1440H` (`NBTevo_C14484J`), from "Save logs" alone; it works in an F22. 1.8.3 adds `3D1511-501-1533B` (`NBTevo_E15413A`), also from "Save logs" alone, not in a car yet. Without them iDrive's menu moves behind the phone's picture.
 - `nbt-aad` has to renew it: after 1.5 s without a sign of it, iDrive has the controller back. If iDrive goes down twice within 20 s, the file
   `keyhold-crashed` turns it off for good. The file `no-key-hold` does that by hand.
 - Another iDrive version has these places elsewhere. `nbt-aad-id4 --idrive-places` (`aa.sh idrive-places`, asked for by "Save logs") looks for them in iDrive's program file
@@ -121,6 +121,8 @@ iDrive menu: NbtAad4, NbtCarPlay4 --> aa.sh starts and stops the programs
 - **Sound without a cable:** UDP 53 on the car's address is taken, so CarPlay gets a second address on the hotspot's network and
   sends sound, microphone and clock over port 53 there. The sound goes to `input_stereo_3`, with connection `b8` of BMW's ConnectionMaster (MOST function
   block 03, build 0x053, remove 0x054).
+- **Android Auto's sound** is the car's own Bluetooth source, `c7` in the original NBT. When the phone starts to play and the car has been on another source for a second, `src/phone_source.hpp` asks the same block once to build `c7` (again
+  if refused, three times in all), not in a call and not when the driver chooses a source meanwhile. Nothing is removed. Each change of the car's sources is a line "[Sound]" in `nbt-aad.log`. `NBT_PLAY_SOURCE=0` in the file `settings`: only the line **(in a car: open)**.
 - The car turns `b8` down to 25 of 100 at most, and that is still heard. So `nbt-carplay` fades the music out over the car's last 16 steps above it (25 to 41): silence
   at 25, as before from 41 on. Directions, Siri and calls are left as they are **(how it feels in a car: open)**.
 - During such a session the car's own hands-free and music links to the iPhone are closed, and asked for again afterwards. They come back within seconds, so they are

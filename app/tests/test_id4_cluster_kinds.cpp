@@ -4,6 +4,7 @@
 // what ended meanwhile is taken off the display. And a route with its arrival time while nothing is away. The clock runs kFast times as fast; each case is a process of its own.
 #undef NDEBUG
 #include <assert.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -100,8 +101,11 @@ bool Client::send(const Msg& m) {
 }
 }}
 static std::string g_dir;
-static void put(const char* name, const std::string& t) {
-    FILE* f = fopen((g_dir + "/" + name).c_str(), "w"); assert(f); fputs(t.c_str(), f); fclose(f);
+static void put(const char* name, const std::string& t) {   // over the old bytes in one go, as nav_state_file.hpp does: emptied first, the route could be seen as gone
+    const int f = open((g_dir + "/" + name).c_str(), O_WRONLY | O_CREAT, 0644);
+    const bool ok = f >= 0 && write(f, t.data(), t.size()) == (ssize_t)t.size() && ftruncate(f, (off_t)t.size()) == 0;
+    assert(ok);
+    close(f);
 }
 static std::string get(const char* name) {
     char b[60] = ""; FILE* f = fopen((g_dir + "/" + name).c_str(), "r"); if (!f) return "-";

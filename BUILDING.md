@@ -46,7 +46,7 @@ python app/tools/nosdk/prepare_carplay_deps.py PATH/mbedtls-3.6.7 PATH/monocyphe
 ```
 
 This copies the sources and makes two small changes to Mbed TLS (empty names and old time formats in certificates), and switches off
-its processor-specific code. In lwIP it corrects a published fault (CVE-2026-147166, since 1.8.1). The other libraries stay as they are. `nbt-carplay` in the releases 1.5 beta to 1.8.2 beta was built from
+its processor-specific code. In lwIP it corrects a published fault (CVE-2026-147166, since 1.8.1). The other libraries stay as they are. `nbt-carplay` in the releases 1.5 beta to 1.8.3 beta was built from
 exactly these versions. If your folder `carplay-deps` is older than 1.8.1, the build stops and says so: run the line above again, or only
 `python app/tools/nosdk/prepare_carplay_deps.py --lwip id4-local/carplay-deps`.
 

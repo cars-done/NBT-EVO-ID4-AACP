@@ -4,6 +4,7 @@ Every version up to 1.8.2 has run in cars. Where no owner has reported on a sing
 
 | Version | State |
 |---|---|
+| 1.8.3 beta | Tested on a PC, not in a car yet |
 | 1.8.2 beta | Tested in a car |
 | 1.8.1 beta | Tested in a car |
 | 1.8 beta | Tested in a car |
@@ -17,17 +18,22 @@ Every version up to 1.8.2 has run in cars. Where no owner has reported on a sing
 | 1.6 pre-release | Tested in a car |
 | 1.0 to 1.5 beta | Tested in a car |
 
-## Next version
+## 1.8.3 beta
 
-Not released yet. Tested on a PC, not in a car yet.
+Tested on a PC, not in a car yet.
 
 - Settings: "Faster start (test): On / Off" in both menus, for the faster "Start with the car" of 1.8.2. Before, it needed a file over SSH. Off at first. It counts for both entries, from the next start of the car ([how](INSTALL.md#early-start)). Idea of ascapemusic ([discussion 35](../../discussions/35))
 - CarPlay's directions in the cluster and head-up display, three small faults ([issue 69](../../issues/69)). If the end of a route could not be written, the old turn could stay for up to 2 minutes: now it is tried again after
   a second. A new route no longer begins with the distance and arrival time of the old one. When the iPhone names the next turn without a distance, the old turn's distance no longer stands beside it
+- The controller, MENU, MEDIA, TEL and NAV work the phone in `NBTevo_E15413A` too, HMI version `3D1511-501-1533B Build 33`. The places come from an owner's "Save logs" ([discussion 43](../../discussions/43))
+- Android Auto without a cable: when the ignition goes off and the head unit stays on, the car can forget our Bluetooth service, and the phone did not find us until Restart. Now it is announced again. Found and corrected by ascapemusic
+  ([discussion 35](../../discussions/35), [pull request 73](../../pull/73)). Sometimes the phone also does not ask although the service is there: cause not known yet
+- Android Auto: after RADIO the radio kept playing when Android Auto was back, although the phone played again ([issue 58](../../issues/58)). Now, when the phone starts to play while the car plays something else, our program asks the
+  car once for the phone's sound. It does not in a call, or when you choose another source yourself. To switch it off: `NBT_PLAY_SOURCE=0` in the file `settings`. "Save logs" shows which sources the car plays
 
 ## 1.8.2 beta
 
-Runs in a car, an F36 with Android Auto: the buttons and cameras work, and BMW's own route stays in the head-up display ([discussion 70](../../discussions/70)). The other points have no report yet.
+Runs in three cars. With Android Auto, F36: the buttons and cameras work, and BMW's own route stays in the head-up display ([discussion 70](../../discussions/70)). F33, by cable: the connection stays after a minute in iDrive's menu, and the arrival time shows ([discussion 43](../../discussions/43)). With CarPlay by cable, F21: music, messages and the buttons work ([discussion 71](../../discussions/71)). The other points have no report yet.
 
 - Android Auto by cable: the connection was lost when iDrive had the screen for more than 15 seconds (reversing camera, parking view, iDrive's menu) and neither music nor a route was running on the phone. The phone
   sends nothing then, and our program took it for gone. Now it asks the phone, and while iDrive has the screen it ends the connection only if a phone that has answered before stops answering ([discussion 53](../../discussions/53))
@@ -42,7 +48,7 @@ Runs in a car, an F36 with Android Auto: the buttons and cameras work, and BMW's
 - Song in the cluster, 6WA clusters such as those of the 420d F32 and F33: our program needed 80 seconds to 2 minutes after every start before it showed a song, and a Restart or a route often began before that. Now it notes this
   kind of cluster once. From the next start on the song shows within seconds, as long as no route is running ([discussion 45](../../discussions/45))
 - Directions in the cluster and head-up display: with a route that has an arrival time, 1.8.1 cleared them and drew them again every 20 seconds. Corrected ([discussion 45](../../discussions/45), [discussion 53](../../discussions/53))
-- The arrival time and the distance to the destination never reached the cluster, in any version so far: our program stopped them by its own rules. Now it sends them. How an iDrive 4 car shows them is not known yet. To switch them off:
+- The arrival time and the distance to the destination never reached the cluster, in any version so far: our program stopped them by its own rules. Now it sends them. In an F33 they show in the cluster's on-board computer ([discussion 43](../../discussions/43)). To switch them off:
   Settings > **Arrival time**
 - Settings: "Waze street names: On / Off" in both menus. Off: the cluster shows Waze's arrow and distance on CarPlay without the street name. It counts at once
 - Settings: "Car position and speed: On / Off" in both menus. Off: the phone gets no position, speed, gear and handbrake from the car and uses its own position only. It counts from the next Restart of each entry
@@ -53,7 +59,7 @@ Runs in a car, an F36 with Android Auto: the buttons and cameras work, and BMW's
 
 ## 1.8.1 beta
 
-This version closes security gaps and corrects faults from three new checks of the whole code. We know of nobody who has used one of the gaps. It runs in nine cars. Reports: ([discussion 35](../../discussions/35), [issue 60](../../issues/60), [discussion 53](../../discussions/53), [discussion 56](../../discussions/56), [discussion 43](../../discussions/43), [discussion 17](../../discussions/17)). In the last one, a 420d F33, the song now shows in the cluster. The other points below have no report yet.
+This version closes security gaps and corrects faults from three new checks of the whole code. We know of nobody who has used one of the gaps. It runs in ten cars. Reports: ([discussion 72](../../discussions/72), [discussion 35](../../discussions/35), [issue 60](../../issues/60), [discussion 53](../../discussions/53), [discussion 56](../../discussions/56), [discussion 43](../../discussions/43), [discussion 17](../../discussions/17)). In the last one, a 420d F33, the song now shows in the cluster. The other points below have no report yet.
 
 **The song in more 6WA clusters** ([discussion 17](../../discussions/17), [discussion 46](../../discussions/46))
 
