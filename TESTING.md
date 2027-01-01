@@ -5,6 +5,18 @@ Side View. A Wi-Fi adapter (W2 to W5, without details) works in a BMW 428i. The 
 
 Park the car, gear in P, for everything that does not need a drive. On a drive the passenger does the testing, never the driver.
 
+**In the next version**
+
+| | Do this | Should happen |
+|---|---|---|
+| T1 | A car whose controller has a touchpad, parked, a phone's picture on the screen, Settings > **Touchpad (test)**: On. Swipe down slowly, then quickly, then up. Then left and right. With each phone | Down and up move the highlight or the list as a turn of the controller does, a long swipe by several steps. Left and right do what a tilt does, once for each swipe |
+| T2 | The same: tap once. Then tap twice, quickly | Once: nothing. Twice: as a push of the controller |
+| T3 | The same: turn, push and tilt the controller for a few minutes as usual, with the hand on it | Nothing moves twice, and nothing opens that you did not choose |
+| T4 | MENU twice. In iDrive, write a letter on the touchpad where you can enter text, for example a destination. Then back to the phone | iDrive reads the letter as before. The swipes work the phone again |
+| T5 | Settings > **Touchpad (test)**: Off | The touchpad does nothing on the phone's screen |
+
+If the touchpad does nothing, or too much: swipe and tap a few times, then Save logs, please.
+
 **New in 1.8.3**
 
 | | Do this | Should happen |

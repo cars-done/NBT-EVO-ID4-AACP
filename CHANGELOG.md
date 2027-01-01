@@ -1,6 +1,6 @@
 # Changelog
 
-Every version up to 1.8.2 has run in cars. Where no owner has reported on a single point yet, its entry says so.
+Every version up to 1.8.3 has run in cars. Where no owner has reported on a single point yet, its entry says so.
 
 | Version | State |
 |---|---|
@@ -17,6 +17,13 @@ Every version up to 1.8.2 has run in cars. Where no owner has reported on a sing
 | 1.7 beta | Tested in a car |
 | 1.6 pre-release | Tested in a car |
 | 1.0 to 1.5 beta | Tested in a car |
+
+## Next version
+
+Not released yet. Tested on a PC, not in a car yet.
+
+- The touchpad on top of the controller works the phone: a swipe up or down is a turn of the controller, a swipe to the left or right is a tilt, and a double tap is a push. In Android Auto and CarPlay, for cars whose controller has
+  a touchpad. Off at first: Settings > "Touchpad (test)" in both menus, at once, without Restart. Wish of several owners ([issue 32](../../issues/32))
 
 ## 1.8.3 beta
 

@@ -42,6 +42,7 @@
       <raAction id="145"/>
       <raAction id="148"/>
       <raAction id="151"/>
+      <raAction id="154"/>
     </actions>
     <models>
       <textIdModel id="3" textId="1">
@@ -103,6 +104,7 @@
       <textIdModel id="146" textId="370"><synonyms/></textIdModel>
       <textIdModel id="149" textId="380"><synonyms/></textIdModel>
       <textIdModel id="152" textId="391"><synonyms/></textIdModel>
+      <textIdModel id="155" textId="401"><synonyms/></textIdModel>
     </models>
     <events>
       <focusEvent id="54" target="10"/>
@@ -302,6 +304,7 @@
           <button action="142" id="144" model="143" text="MENU double press"/>
           <button action="145" id="147" model="146" text="Car position and speed"/>
           <button action="151" id="153" model="152" text="Faster start (test)"/>
+          <button action="154" id="156" model="155" text="Touchpad (test)"/>
         </components>
       </hmiState>
     </hmiStates>

@@ -20,7 +20,7 @@ typedef void (*CcsEventCb)(const CcsEvent& ev, void* user);
 // iDrive controller input for the daemon.
 // A consumer of the observe-only MOST client: it receives copies of the controller's status messages (FBlock 0xE5, any
 // instance: CcsDecoder picks its own) and of the steering wheel's block (FBlock 0x15, any instance): the voice button
-// (car/ptt.hpp) and the buttons MflDecoder turns into media keys (car/mfl.hpp, NBT_MFL_*), and decodes them. Nothing is ever sent to the controller. The HMI keeps receiving the same events.
+// (car/ptt.hpp) and the buttons MflDecoder turns into media keys (car/mfl.hpp, NBT_MFL_*), and decodes them. Nothing is sent to the controller from here (its touchpad: car/touch_pad.hpp). The HMI keeps receiving the same events.
 // The event callback runs on the DSI callback thread: see the handler rules in most/client.hpp.
 // When the MOST link stops being up, held keys get a release with CcsEvent::cancel set, because the real release may never
 // arrive, and the voice button forgets its press.

@@ -11,7 +11,8 @@
 // car's ConnectionMaster, carplay_sound.hpp and phone_source.hpp). And allowExact(): single functions with one op and a range of receivers each,
 // for the iPhone's calls in the cluster and in iDrive (car/car_calls.hpp), which sends them only while that setting is on, and
 // for the iPhone's ticks in the car's Bluetooth settings (car/phone_link.hpp), only while CarPlay has its own sound and after it,
-// and for the arrival time and the distance to the destination in the cluster (id4_cluster.cpp).
+// and for the arrival time and the distance to the destination in the cluster (id4_cluster.cpp), and to switch the controller's
+// touchpad on (car/touch_pad.hpp), only with its setting.
 // This folder is the library: no Android Auto code, no environment reads, no consumer names.
 //
 // What reaches a route depends on the message class (most/msg.hpp): normal and noinfo messages as they are, segments only

@@ -66,6 +66,10 @@ iDrive menu: NbtAad4, NbtCarPlay4 --> aa.sh starts and stops the programs
   same class (`MenuTwice` in `src/keys_back.hpp`). Settings, "MENU double press: Off" (file `menu-twice.off`): every press is iDrive's. `nbt-aad` looks at each press, the hold each second.
 - MEDIA, TEL and NAV work the phone while it is on the screen. The TEL button comes as key bit 6, which the decoder calls MAP. The RADIO
   button comes as bit 3, which it calls COM: a MINI's log has both, and owners say that RADIO did what TEL does (up to 1.7.6). iDrive gets RADIO always.
+- **The controller's touchpad** (`src/car/touch_pad.hpp`), not in a car yet. It says nothing until it is switched on: function C41 of block E5 instance 01, a Set to address 3002, the only request `nbt-aad` sends to the controller. It goes out
+  when the phone's picture gets the controller and once more 3 s later, only with the file `touchpad.on` in `NbtAad4` (Settings, "Touchpad (test)"), and never as "off": iDrive uses the pad for its handwriting. With a finger on the pad, C44 then
+  brings two positions every 80 ms. Swipes become turns (300 units, then every 500) and tilts (one for each touch), two short taps a push. A single tap does nothing, and for 0.7 s after the controller was used the pad does not count: the hand lies on it.
+  The log has `[Pad]` lines, the first 150 messages as they came.
 - The steering wheel's phone button is MOST message 15/02 function 400, the roller C30 / C31.
 
 ## Picture
@@ -184,7 +188,7 @@ with iDrive 4's own program and are the same. **Not seen in an iDrive 4 car yet 
 - `src/car/car_calls.hpp`: the list and the call, sent to the cluster as iDrive does it (MOST function block CA, C01 to C03).
 - `src/car/phone_show.hpp`: the car's hands-free link to the iPhone is closed then, and iDrive would say that no phone is there. It is told what it hears
   with a phone connected (blocks 50 and 54). When a phone really connects, or CarPlay is over and none comes, it has the truth again.
-- `allowExact()` in `src/most/client.*` lists the only functions `nbt-aad` may send for this, for the ticks above, and for the arrival time in the cluster (`src/id4_cluster.cpp`).
+- `allowExact()` in `src/most/client.*` lists the only functions `nbt-aad` may send for this, for the ticks above, and for the arrival time in the cluster (`src/id4_cluster.cpp`), and for the controller's touchpad (`src/car/touch_pad.hpp`).
 - Names and numbers are in RAM only, readable by root, gone with the session, and never in a log.
 
 ## Cameras

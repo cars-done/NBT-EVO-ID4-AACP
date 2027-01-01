@@ -273,7 +273,7 @@ int main() {
     // iDrive calls onInit through the vtable
     bmw::PluginApp* pa = reinterpret_cast<bmw::PluginApp*>(app);
     const bool inited = pa->onInit();
-    assert(inited && bmw::g_baseInit == 1 && bmw::g_handlers.size() == 26 && bmw::g_lightCds.size() == 3 && !has("loading") && !has("crashed"));
+    assert(inited && bmw::g_baseInit == 1 && bmw::g_handlers.size() == 27 && bmw::g_lightCds.size() == 3 && !has("loading") && !has("crashed"));
     // park assist: sensors.PDCStatus watched; a change goes to nbt-aad and into the file nbt-aad reads at its start
     assert(bmw::g_cdsProp == "sensors.PDCStatus");
     {
@@ -434,6 +434,7 @@ int main() {
     assert(bmw::g_texts[146] == "Car position and speed: On" && act(145) && has("car-position.off") && bmw::g_texts[146] == "Car position and speed: Off" && act(145) && !has("car-position.off") && bmw::g_texts[146] == "Car position and speed: On");
     assert(bmw::g_texts[149] == "Waze street names: On" && act(148) && has("waze-names.off") && bmw::g_texts[149] == "Waze street names: Off" && act(148) && !has("waze-names.off") && bmw::g_texts[149] == "Waze street names: On");
     assert(bmw::g_texts[152] == "Faster start (test): Off" && act(151) && has("start.early") && bmw::g_texts[152] == "Faster start (test): On" && act(151) && !has("start.early") && bmw::g_texts[152] == "Faster start (test): Off");
+    assert(bmw::g_texts[155] == "Touchpad (test): Off" && act(154) && has("touchpad.on") && bmw::g_texts[155] == "Touchpad (test): On" && act(154) && !has("touchpad.on") && bmw::g_texts[155] == "Touchpad (test): Off");
     // Day / night: by the car's lights once they have said something, else the phone's own; both choices at once
     {
         struct H { static void light(const char* prop, const char* t) { bmw::BasicString<unsigned short> v(t); bmw::g_lightCds[prop].stub(bmw::g_lightCds[prop].object, v); }
@@ -450,7 +451,7 @@ int main() {
         act(106); assert(!has("day.night") && bmw::g_texts[116] == "Day / night: Automatic" && H::told(u, "daynight 1\n"));
         putText(NBT_AAD4_NIGHT_FILE, "daynight 2\n"); g_lights = g_lightsTaken = 1; nightTick(); assert(H::quiet(u));   // the other entry said it
     }
-    state("connected 12 1 0 0 0 aa\n"); act(106); act(107); act(108); act(109); act(142); act(145); act(148); act(151); assert(!has("start.early") && !has("car-position.off") && !has("waze-names.off") && !has("menu-twice.off") && !has("cluster.noeta") && !has("day.night") && !has("phone.front") && !has("voice-button.car"));
+    state("connected 12 1 0 0 0 aa\n"); act(106); act(107); act(108); act(109); act(142); act(145); act(148); act(151); act(154); assert(!has("touchpad.on") && !has("start.early") && !has("car-position.off") && !has("waze-names.off") && !has("menu-twice.off") && !has("cluster.noeta") && !has("day.night") && !has("phone.front") && !has("voice-button.car"));
     state("connected 12 1 0 0 0 aa\n"); act(101); act(102); act(103); act(104); act(105);   // pushes meant for the phone
     assert(!g_settingsAsked && !has("speed-limit.off") && !has("driver.right") && !has("car.brand") && !has("picture.size"));
     // only CarPlay is on (its nbt-aad runs): Android Auto's entry says off, and Open starts it
@@ -745,7 +746,7 @@ int main() {
     bmw::IPluginApp* app = pluginAppInfo.create(disp, "NbtCarPlay4", b, b);
     assert(app);
     bmw::PluginApp* pa = reinterpret_cast<bmw::PluginApp*>(app);
-    assert(pa->onInit() && bmw::g_handlers.size() == 26 && bmw::g_lightCds.size() == 3 && !bmw::g_handlers.count(105));   // the same rows as Android Auto's; no picture size
+    assert(pa->onInit() && bmw::g_handlers.size() == 27 && bmw::g_lightCds.size() == 3 && !bmw::g_handlers.count(105));   // the same rows as Android Auto's; no picture size
     focus(true);
     assert(bmw::g_status == "Not installed in this folder");
     touch("../NbtAad4/aa.sh"); touch("../NbtAad4/nbt-aad-id4"); runPosted();

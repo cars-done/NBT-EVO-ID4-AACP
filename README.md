@@ -179,6 +179,7 @@ No USB Wi-Fi adapter? Since 1.7.5 you can switch off *Install the files for USB 
 | see no street names from Waze in the cluster | **Settings** > **Waze street names**: Off ![new in 1.8.2](https://img.shields.io/badge/new%20in%201.8.2-d29922?style=flat-square) |
 | give the phone no position and speed from the car | **Settings** > **Car position and speed**: Off, then **Restart** ![new in 1.8.2](https://img.shields.io/badge/new%20in%201.8.2-d29922?style=flat-square) |
 | have the phone's picture sooner after the car starts (wireless over the car's hotspot, with **Start with the car** on) | **Settings** > **Faster start (test)**: On. [What it does](INSTALL.md#early-start) ![new in 1.8.3](https://img.shields.io/badge/new%20in%201.8.3-d29922?style=flat-square) |
+| move around the phone's screen with swipes on the controller's touchpad, if your car has one | **Settings** > **Touchpad (test)**: On. A swipe up or down is a turn, left or right a tilt, a double tap a push ![in the next version](https://img.shields.io/badge/in%20the%20next%20version-8b949e?style=flat-square) |
 | keep the phone away | **Stop** |
 
 [![Every row explained](https://img.shields.io/badge/Every%20row%20explained-5b7083?style=for-the-badge)](INSTALL.md#the-menu)

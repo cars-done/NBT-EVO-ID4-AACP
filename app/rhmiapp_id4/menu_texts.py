@@ -77,6 +77,8 @@ ROWS = [
      [ON, OFF]),
     (T("Faster start (test)", "Schnellerer Start (Test)", "Inicio más rápido (prueba)", "Démarrage plus rapide (essai)", "Avvio più rapido (prova)", "Início mais rápido (teste)", "Быстрый запуск (тест)", "Szybszy start (test)", "Gyorsabb indulás (teszt)", "Daha hızlı başlatma (test)"),
      [ON, OFF]),
+    (T("Touchpad (test)", "Touchpad (Test)", "Panel táctil (prueba)", "Pavé tactile (essai)", "Touchpad (prova)", "Painel tátil (teste)", "Тачпад (тест)", "Touchpad (test)", "Érintőpad (teszt)", "Dokunmatik yüzey (test)"),
+     [ON, OFF]),
 ]
 # the status line
 STATUS = [

@@ -110,6 +110,7 @@
 #include "aa_keys.hpp"
 #include "car/ccs_config.hpp"
 #include "car/ccs_input.hpp"
+#include "car/touch_pad.hpp"
 #include "aa_mic.hpp"
 #include "car/car_file.hpp"
 #include "car/gps.hpp"
@@ -174,6 +175,7 @@ static nbt::AaBackHome g_backHome;           // BACK on an app's first page
 static nbt::most::Client g_most;             // the one MOST client, started once its consumers have attached
 static nbt::car::CcsInput g_ccs;             // iDrive controller and voice button: a consumer of g_most
 static nbt::car::VolumeInput g_carVolume;    // the car's volume for the bar: a consumer of g_most
+static nbt::car::TouchPad g_touchPad;          // the controller's touchpad, only with the setting: a consumer of g_most
 static nbt::car::InputActivity g_carInput;   // any car control the driver touched: a consumer of g_most
 static nbt::car::Cameras g_cameras;          // side view, night vision
 static nbt::car::PhoneLink g_phoneLink;          // the iPhone's ticks in the car's Bluetooth settings
@@ -1043,9 +1045,30 @@ static void carCallsService() {
     g_carCalls.service(monoMs(), s_on, own);
 }
 
+// A swipe or a double tap on the controller's touchpad (DSI callback thread or main's): what the knob would have said.
+static void onPadStep(const nbt::car::PadStep& p, void* user) {
+    nbt::AASession* s = static_cast<nbt::AASession*>(user);
+    if (!g_inputToPhone) return;
+    g_backHome.other();
+    if (p.turn) s->postRelativeEvent(nbt::AAK_ROTARY_CONTROLLER, p.turn);
+    if (p.key) { s->postKeyEvent(p.key, true); s->postKeyEvent(p.key, false); }
+}
+static void touchPadService() {
+    static uint32_t s_ms = 0;
+    static bool s_on = false;
+    if (!s_ms || monoMs() - s_ms >= 1000u) {           // the Settings row "Touchpad (test)"
+        char w[8];
+        menuChoice("touchpad.on", w, sizeof w);
+        s_ms = monoMs() | 1u;
+        s_on = *w != 0;
+    }
+    g_touchPad.service(monoMs(), s_on && g_inputToPhone && g_session.isEstablished());
+}
+
 // The controller and the wheel's buttons (DSI callback thread).
 static void onKnobEvent(const nbt::car::CcsEvent& ev, void* user) {
     nbt::AASession* s = static_cast<nbt::AASession*>(user);
+    g_touchPad.hand(monoMs());                         // the hand on the knob touches the pad too
     const bool back_hold = (ev.kind == 1 && ev.keycode == nbt::AAK_BACK && backHoldMs() > 0);
     if (back_hold && !ev.down) {
         int st = g_backState;
@@ -1288,6 +1311,8 @@ int main(int argc, char* argv[]) {
     g_ccs.wheelSongs(nbt::envFlag("NBT_WHEEL_SONGS") != 0);   // songs and the phone button, used only with CarPlay's own sound
     if (!g_most.requireConsumer("knob", g_ccs.attach(g_most, nbt::car::readCcsConfig(), &onKnobEvent, &g_session)))
         printf("[Main] iDrive knob input failed to start.\n");
+    if (!g_most.requireConsumer("touchpad", g_touchPad.attach(g_most, &onPadStep, &g_session)))
+        printf("[Main] the controller's touchpad failed to start.\n");
     if (!g_most.requireConsumer("driver input", g_carInput.attach(g_most, nbt::car::readCcsConfig(), &onCarInput, NULL)))
         printf("[Main] driver input tracking failed to register.\n");
     if (!g_most.requireConsumer("volume", g_carVolume.attach(g_most, &onCarVolume, NULL)))
@@ -1381,7 +1406,7 @@ int main(int argc, char* argv[]) {
     else printf("[VolOsd] off: the car's volume is decoded but nothing is drawn\n");
     while (g_running) {
         // 250 ms tick, cut short on a wake
-        for (uint32_t t0 = monoMs(); monoMs() - t0 < (g_carCalls.busy() ? 40u : 250u) && !g_mainWake && g_running;) {
+        for (uint32_t t0 = monoMs(); monoMs() - t0 < (g_carCalls.busy() || g_touchPad.waiting() ? 40u : 250u) && !g_mainWake && g_running;) {
             const bool pending = video.showPending();   // on screen with the first picture
             usleep(pending ? 10000 : 25000);
             if (pending) {
@@ -1398,6 +1423,7 @@ int main(int argc, char* argv[]) {
         if (g_carplayOn) g_carFile.service();
         g_carSound.service(monoMs());
         g_phoneSource.service(monoMs());
+        touchPadService();
         if (g_carplayOn) carCallsService();
         const bool running = g_session.isActive();
         const bool external = g_session.external() != NULL;   // before act: one that ends in between must not look like a new one

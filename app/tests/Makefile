@@ -36,6 +36,7 @@ SRC_test_media_msgs        :=
 SRC_test_mfl               :=
 SRC_test_carplay_sound     := src/most/client.cpp tests/fake_dsi_client.cpp
 SRC_test_phone_source      := src/most/client.cpp tests/fake_dsi_client.cpp
+SRC_test_touch_pad         := src/most/client.cpp tests/fake_dsi_client.cpp
 SRC_test_car_calls         := src/most/client.cpp tests/fake_dsi_client.cpp
 SRC_test_phone_link        := src/most/client.cpp tests/fake_dsi_client.cpp
 SRC_test_car_cameras       := src/most/client.cpp tests/fake_dsi_client.cpp

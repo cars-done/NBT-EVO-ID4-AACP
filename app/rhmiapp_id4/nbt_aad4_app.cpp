@@ -262,8 +262,8 @@ const unsigned kSettingsState = 17; // <hmiState id="17" parentId="10">
 const unsigned kActSettings = 101, kActLimit = 102, kActSide = 103, kActBrand = 104, kActSize = 105;   // its row on the page, its own rows
 const unsigned kLimitModel = 112, kSideModel = 113, kBrandModel = 114, kSizeModel = 115;    // their texts; 105 / 115 in Android Auto's page only
 // Settings, since 1.5 (one choice for both entries, taken at once)
-const unsigned kActNight = 106, kActFront = 107, kActVoice = 108, kActEta = 109, kActSong = 130, kActCalls = 133, kActMini = 136, kActBar = 139, kActTwice = 142, kActCarPos = 145, kActWaze = 148, kActEarly = 151;       // Arrival time and song: since 1.7
-const unsigned kNightModel = 116, kFrontModel = 117, kVoiceModel = 118, kEtaModel = 119, kSongModel = 131, kCallsModel = 134, kMiniModel = 137, kBarModel = 140, kTwiceModel = 143, kCarPosModel = 146, kWazeModel = 149, kEarlyModel = 152;
+const unsigned kActNight = 106, kActFront = 107, kActVoice = 108, kActEta = 109, kActSong = 130, kActCalls = 133, kActMini = 136, kActBar = 139, kActTwice = 142, kActCarPos = 145, kActWaze = 148, kActEarly = 151, kActPad = 154;       // Arrival time and song: since 1.7
+const unsigned kNightModel = 116, kFrontModel = 117, kVoiceModel = 118, kEtaModel = 119, kSongModel = 131, kCallsModel = 134, kMiniModel = 137, kBarModel = 140, kTwiceModel = 143, kCarPosModel = 146, kWazeModel = 149, kEarlyModel = 152, kPadModel = 155;
 const unsigned kStatusModel = 44;   // <textIdModel id="44">: the status line
 const unsigned kAutostartModel = 45;   // <raBoolModel id="45">: "Start with the car"
 const char kRunLog[] = "/dev/shmem/" NBT_ID4_RAM_NAME "-run.log";   // aa.sh's own output
@@ -1085,6 +1085,7 @@ bool onKeys(void*, const bmw::Parcel&) {
 // once; nbt-aad looks at each press, the key hold each second. waze-names.off: no street name off Waze's card (screen_nav.cpp
 // looks each second). car-position.off: the phone gets no position and speed from the car (aa.sh, at each phone's own Restart).
 // start.early: "Start with the car" over the car's hotspot begins as soon as the car is ready (aa.sh, car_wait, at the next start).
+// touchpad.on: swipes on the controller's touchpad are the knob for the phone (car/touch_pad.hpp; nbt-aad looks each second).
 bool progHas(const char* name) { char p[200]; progPath(p, sizeof p, name); return access(p, F_OK) == 0; }
 void progWord(const char* name, char* w, size_t n) {
     char p[200];
@@ -1125,6 +1126,7 @@ void showSettings() {
     setText(kCarPosModel, progHas("car-position.off") ? "Car position and speed: Off" : "Car position and speed: On");
     setText(kWazeModel, progHas("waze-names.off") ? "Waze street names: Off" : "Waze street names: On");
     setText(kEarlyModel, progHas("start.early") ? "Faster start (test): On" : "Faster start (test): Off");
+    setText(kPadModel, progHas("touchpad.on") ? "Touchpad (test): On" : "Touchpad (test): Off");
 }
 bool onSettings(void*, const bmw::Parcel&) {
     if (!underAndroidAuto("settings")) g_settingsAsked = true;
@@ -1175,6 +1177,7 @@ bool onBar(void*, const bmw::Parcel&) { return underAndroidAuto("volume bar") ||
 bool onCarPos(void*, const bmw::Parcel&) { return underAndroidAuto("car position") || setTo("car-position.off", progHas("car-position.off") ? "" : "off"); }
 bool onWaze(void*, const bmw::Parcel&) { return underAndroidAuto("Waze names") || setTo("waze-names.off", progHas("waze-names.off") ? "" : "off"); }
 bool onEarly(void*, const bmw::Parcel&) { return underAndroidAuto("faster start") || setTo("start.early", progHas("start.early") ? "" : "on"); }
+bool onPad(void*, const bmw::Parcel&) { return underAndroidAuto("touchpad") || setTo("touchpad.on", progHas("touchpad.on") ? "" : "on"); }
 bool onTwice(void*, const bmw::Parcel&) {
     if (underAndroidAuto("MENU double press")) return true;
     setTo("menu-twice.off", menuTwice() ? "off" : "");
@@ -1355,6 +1358,7 @@ bool appOnInit(void* self) {
     addAction(self, kActCarPos, &onCarPos);
     addAction(self, kActWaze, &onWaze);
     addAction(self, kActEarly, &onEarly);
+    addAction(self, kActPad, &onPad);
     g_child = exists("hold-child");
     g_onPage = g_onChild = false;
     addFocus(self, kPageState, &onPageFocus);

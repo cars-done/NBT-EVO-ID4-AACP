@@ -83,3 +83,5 @@
 {381, "Waze street names: Off"},
 {390, "Faster start (test): On"},
 {391, "Faster start (test): Off"},
+{400, "Touchpad (test): On"},
+{401, "Touchpad (test): Off"},
