@@ -4,7 +4,7 @@ Every version up to 1.8.2 has run in cars. Where no owner has reported on a sing
 
 | Version | State |
 |---|---|
-| 1.8.3 beta | Tested on a PC, not in a car yet |
+| 1.8.3 beta | Tested in a car |
 | 1.8.2 beta | Tested in a car |
 | 1.8.1 beta | Tested in a car |
 | 1.8 beta | Tested in a car |
@@ -20,7 +20,7 @@ Every version up to 1.8.2 has run in cars. Where no owner has reported on a sing
 
 ## 1.8.3 beta
 
-Tested on a PC, not in a car yet.
+Runs in a 435d F32 with Android Auto without a cable ([report](../../discussions/35)). The other points have no report yet.
 
 - Settings: "Faster start (test): On / Off" in both menus, for the faster "Start with the car" of 1.8.2. Before, it needed a file over SSH. Off at first. It counts for both entries, from the next start of the car ([how](INSTALL.md#early-start)). Idea of ascapemusic ([discussion 35](../../discussions/35))
 - CarPlay's directions in the cluster and head-up display, three small faults ([issue 69](../../issues/69)). If the end of a route could not be written, the old turn could stay for up to 2 minutes: now it is tried again after
