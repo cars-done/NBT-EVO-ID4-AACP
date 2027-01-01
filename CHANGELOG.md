@@ -20,7 +20,7 @@ Every version up to 1.8.2 has run in cars. Where no owner has reported on a sing
 
 ## 1.8.3 beta
 
-Runs in a 435d F32 with Android Auto without a cable ([report](../../discussions/35)). The other points have no report yet.
+Runs in a 435d F32 ([report](../../discussions/35)) and a 340i F30 ([report](../../discussions/51)), both with Android Auto without a cable and the faster start. The correction for the radio works only partly, see below. The other points have no report yet.
 
 - Settings: "Faster start (test): On / Off" in both menus, for the faster "Start with the car" of 1.8.2. Before, it needed a file over SSH. Off at first. It counts for both entries, from the next start of the car ([how](INSTALL.md#early-start)). Idea of ascapemusic ([discussion 35](../../discussions/35))
 - CarPlay's directions in the cluster and head-up display, three small faults ([issue 69](../../issues/69)). If the end of a route could not be written, the old turn could stay for up to 2 minutes: now it is tried again after
@@ -29,7 +29,8 @@ Runs in a 435d F32 with Android Auto without a cable ([report](../../discussions
 - Android Auto without a cable: when the ignition goes off and the head unit stays on, the car can forget our Bluetooth service, and the phone did not find us until Restart. Now it is announced again. Found and corrected by ascapemusic
   ([discussion 35](../../discussions/35), [pull request 73](../../pull/73)). Sometimes the phone also does not ask although the service is there: cause not known yet
 - Android Auto: after RADIO the radio kept playing when Android Auto was back, although the phone played again ([issue 58](../../issues/58)). Now, when the phone starts to play while the car plays something else, our program asks the
-  car once for the phone's sound. It does not in a call, or when you choose another source yourself. To switch it off: `NBT_PLAY_SOURCE=0` in the file `settings`. "Save logs" shows which sources the car plays
+  car once for the phone's sound. It does not in a call, or when you choose another source yourself. To switch it off: `NBT_PLAY_SOURCE=0` in the file `settings`. "Save logs" shows which sources the car plays.
+  In a 340i F30 the phone's sound comes back after RADIO once play is pressed. If Android Auto starts by itself while the radio plays, the radio still goes on: not solved yet
 
 ## 1.8.2 beta
 
