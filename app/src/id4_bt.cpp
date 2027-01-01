@@ -460,13 +460,15 @@ bool connectionBack(GcfClient& g) {
     return ok;
 }
 
+std::string serviceRecord() { return std::string("name='") + kService + "' uuidReg='" + kUuid + "' uuidCon='' type=DevB"; }
+
 bool withdraw(GcfClient& g) { return id4BtOk(ask(g, "BSS_GAP_SppUuidDeregister", std::string("name='") + kService + "'", 20)); }
 
 bool announce(GcfClient& g) {
     // DevB: the car opens an RFCOMM server the phone connects to, and uuidCon has to be empty. DevA only publishes the
     // record and expects the car to call the phone (libbssservice's SPPDRV_Uspp_Init): the phone then finds the service,
     // says it is connecting, and reaches nothing (seen in the car, 2026-12-14).
-    const std::string p = std::string("name='") + kService + "' uuidReg='" + kUuid + "' uuidCon='' type=DevB";
+    const std::string p = serviceRecord();
     if (id4BtOk(ask(g, "BSS_GAP_SppUuidRegister", p, 20))) return true;
     // Left over from a run that was killed: take it away and try once more.
     withdraw(g);
@@ -545,12 +547,22 @@ void dropLink(GcfClient& g, std::string& linked, std::string& handle) {
 }
 
 // The service taken back and announced again. A car that refuses is asked again in 10 s: the hotspot stays on, a phone may be using it.
-void anew(GcfClient& g, bool& registered, double& retry) {
-    if (!withdraw(g)) return;
+// A car that does not take it back either still has it, or has forgotten it: with the ignition switched off while the head unit
+// stayed on (NBTevo_D15252I, 2027-01-01) every SppUuidDeregister failed from then on, and no phone found us until Restart. So it is
+// announced all the same: a car that still has it refuses, and nothing has changed. True: it had forgotten it.
+bool anew(GcfClient& g, bool& registered, bool& events, double& retry) {
+    if (!withdraw(g)) {
+        if (!id4BtOk(ask(g, "BSS_GAP_SppUuidRegister", serviceRecord(), 20))) return false;
+        printf("[Id4Bt] [%9.3f] the car had forgotten the service: announced again\n", up());
+        events = registerService(g);        // perhaps forgotten too; without them nobody says yes to the phone
+        if (!events) retry = up() + 10;
+        return true;
+    }
     registered = announce(g);
-    if (registered) return;
+    if (registered) return false;
     retry = up() + 10;
     printf("[Id4Bt] [%9.3f] the car refused the service: again in 10 s\n", up());
+    return false;
 }
 
 int run(GcfClient& g, int channel) {
@@ -654,15 +666,15 @@ int run(GcfClient& g, int channel) {
             renew = 0;
             if (registered && base > 0 && linked.empty()) {
                 printf("[Id4Bt] [%9.3f] refused after a link that ended: the service is announced anew\n", up());
-                anew(g, registered, retry);
+                if (anew(g, registered, events, retry)) round = 0;
                 next = up() + sppReregIntervalSec(++round, base);
             }
         }
         if (!got) {
             if (!linked.empty()) continue;
             if (registered && base > 0 && up() >= next) {
-                // refused while a phone is on it: then it is still announced, and stays so
-                anew(g, registered, retry);
+                // refused while a phone is on it: then it is still announced, and stays so. Forgotten by the car: the fast rounds again
+                if (anew(g, registered, events, retry)) round = 0;
                 next = up() + sppReregIntervalSec(++round, base);
             }
             continue;
