@@ -69,6 +69,7 @@ static void* later(void* arg) {
 }
 static int gen = 0;   // announcements so far: a phone thread of an older one ends
 static bool stuck, stuckSeen;
+static bool deaf;     // the events are forgotten too: nobody hears of a phone that asks
 static void* phone(void* arg) {
     const int mine = (int)(long)arg;
     const int late = getenv("FAKE_LATE") ? atoi(getenv("FAKE_LATE")) : 0;
@@ -76,6 +77,7 @@ static void* phone(void* arg) {
     for (;;) {
         pthread_mutex_lock(&mx);
         if (!reg || mine != gen) { pthread_mutex_unlock(&mx); return NULL; }
+        if (deaf) { pthread_mutex_unlock(&mx); nap(150); continue; }
         const bool atOnce = ++asked <= late || stuck;
         if (stuck) stuckSeen = true;
         waiting = !atOnce && server;
@@ -109,6 +111,12 @@ extern "C" int sss_write(void*, const char* b, unsigned n) {
         const std::string tag = m.substr(5, s1 - 5), me = tag.substr(0, tag.find(':')), meth = m.substr(s1 + 1, s2 - s1 - 1);
         std::string par = m.substr(s2 + 1, m.size() - s2 - 2);
         if (FILE* f = fopen(getenv("FAKE_LOG"), "a")) { fprintf(f, "%s %s\n", meth.c_str(), par.c_str()); fclose(f); }
+        if (file(".forgets")) {   // as with the ignition switched off: the service and the events are gone
+            unlink((std::string(getenv("FAKE_LOG")) + ".forgets").c_str());
+            reg = false;
+            deaf = true;
+        }
+        if (meth == "BSS_GAP_RegisterEvents") deaf = false;
         const char* ff = getenv("FAKE_FAIL");
         const bool fail = ff && meth == ff;
         const bool silent = getenv("FAKE_SILENT") && meth == getenv("FAKE_SILENT");
@@ -184,6 +192,7 @@ extern "C" int sss_write(void*, const char* b, unsigned n) {
             out = gap ? (yes ? e : "error=BSS_GAP_ERROR_DEFAULT")
                       : std::string("handle=3 error=") + (yes ? "BSS_USPP_OK" : "BSS_USPP_ERROR_DEFAULT");   // libbssservice: error:[BSS_USPP_OK, ...]
         }
+        else if (meth == "BSS_GAP_SppUuidDeregister" && file(".keeps")) out = "error=BSS_GAP_ERROR_DEFAULT";
         else if (meth == "BSS_GAP_SppUuidDeregister") { out = reg ? e : "error=BSS_GAP_ERROR_DEFAULT"; reg = false; }
         else out = e;
         static bool slowed = false;
