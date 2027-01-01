@@ -75,6 +75,8 @@ ROWS = [
      [ON, OFF]),
     (T("Waze street names", "Straßennamen von Waze", "Nombres de calles de Waze", "Noms de rues de Waze", "Nomi delle vie di Waze", "Nomes de ruas do Waze", "Названия улиц Waze", "Nazwy ulic z Waze", "Waze utcanevek", "Waze sokak adları"),
      [ON, OFF]),
+    (T("Faster start (test)", "Schnellerer Start (Test)", "Inicio más rápido (prueba)", "Démarrage plus rapide (essai)", "Avvio più rapido (prova)", "Início mais rápido (teste)", "Быстрый запуск (тест)", "Szybszy start (test)", "Gyorsabb indulás (teszt)", "Daha hızlı başlatma (test)"),
+     [ON, OFF]),
 ]
 # the status line
 STATUS = [

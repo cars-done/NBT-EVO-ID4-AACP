@@ -469,7 +469,7 @@ failed() {
 # them back later, so they have to be loaded: the hotspot's name is the same twice in a row (name: the last one), and the one it had at
 # the last start after the whole time. That it is not empty would not do: the Wi-Fi chip has a name of its own, "Marvell Micro AP", and
 # nobody knows whether a car shows that one while it loads.
-# Three questions that change nothing. After $1 s we start anyway. Not tried in a car yet, so only with the file start.early next to
+# Three questions that change nothing. After $1 s we start anyway. Not tried in a car yet, so only with the file start.early (the menu's Settings page) next to
 # this script. Without it, by cable, over a stick, or as long as that name is not known: always after $1 s.
 hotspot_name() {     # name: that of the car's hotspot in the log $1, the first one there; as the log has it, the end of the VIN hidden
     name=`grep "getSSID: .*ssid='[^'].* result=0" $1 2>/dev/null`

@@ -81,3 +81,5 @@
 {371, "Car position and speed: Off"},
 {380, "Waze street names: On"},
 {381, "Waze street names: Off"},
+{390, "Faster start (test): On"},
+{391, "Faster start (test): Off"},

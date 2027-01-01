@@ -1,10 +1,10 @@
 # Changelog
 
-Every version up to 1.8.1 has run in cars. Where no owner has reported on a single point yet, its entry says so.
+Every version up to 1.8.2 has run in cars. Where no owner has reported on a single point yet, its entry says so.
 
 | Version | State |
 |---|---|
-| 1.8.2 beta | Tested on a PC, not in a car yet |
+| 1.8.2 beta | Tested in a car |
 | 1.8.1 beta | Tested in a car |
 | 1.8 beta | Tested in a car |
 | 1.7.6 beta | Tested in a car |
@@ -17,9 +17,17 @@ Every version up to 1.8.1 has run in cars. Where no owner has reported on a sing
 | 1.6 pre-release | Tested in a car |
 | 1.0 to 1.5 beta | Tested in a car |
 
+## Next version
+
+Not released yet. Tested on a PC, not in a car yet.
+
+- Settings: "Faster start (test): On / Off" in both menus, for the faster "Start with the car" of 1.8.2. Before, it needed a file over SSH. Off at first. It counts for both entries, from the next start of the car ([how](INSTALL.md#early-start)). Idea of ascapemusic ([discussion 35](../../discussions/35))
+- CarPlay's directions in the cluster and head-up display, three small faults ([issue 69](../../issues/69)). If the end of a route could not be written, the old turn could stay for up to 2 minutes: now it is tried again after
+  a second. A new route no longer begins with the distance and arrival time of the old one. When the iPhone names the next turn without a distance, the old turn's distance no longer stands beside it
+
 ## 1.8.2 beta
 
-Tested on a PC, not in a car yet.
+Runs in a car, an F36 with Android Auto: the buttons and cameras work, and BMW's own route stays in the head-up display ([discussion 70](../../discussions/70)). The other points have no report yet.
 
 - Android Auto by cable: the connection was lost when iDrive had the screen for more than 15 seconds (reversing camera, parking view, iDrive's menu) and neither music nor a route was running on the phone. The phone
   sends nothing then, and our program took it for gone. Now it asks the phone, and while iDrive has the screen it ends the connection only if a phone that has answered before stops answering ([discussion 53](../../discussions/53))

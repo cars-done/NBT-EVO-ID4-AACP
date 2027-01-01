@@ -234,17 +234,23 @@ for f in nbt-aad nbt-aad-id4-cp nbt-aad-id4-bt nbt-aad-id4-wifi; do ssh -S $SOCK
 <a name="early-start"></a>
 ### Try the faster "Start with the car" (since 1.8.2)
 
-Only without a cable, over the car's own hotspot. It is off at first, until it has been tried in more cars. SSH has to be open. Connect as in way B, step 1 (also if you used the installer), then in the second window:
+Only without a cable, over the car's own hotspot. It is off at first, until it has been tried in more cars.
+
+**In the next version** it is a row in the menu: **Settings** > **Faster start (test)**: On. It counts for both entries, from the next start of the car.
+
+**With 1.8.2** it is a file. SSH has to be open. Connect as in way B, step 1 (also if you used the installer), then in the second window:
 
 ```sh
 ssh -S $SOCK -O proxy $HOST "echo on > /net/hu-omap/fs/sda1/opt/hmi/data/ID4/Plugins/NbtAad4/start.early" </dev/null
 ```
 
-The first start after that still takes the 20 seconds. To switch it off again:
+To switch it off again:
 
 ```sh
 ssh -S $SOCK -O proxy $HOST "rm /net/hu-omap/fs/sda1/opt/hmi/data/ID4/Plugins/NbtAad4/start.early" </dev/null
 ```
+
+Both ways: the first start after that still takes the 20 seconds. Do not press Open or Restart during it.
 
 ### Before you post a log
 

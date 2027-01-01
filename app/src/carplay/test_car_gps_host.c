@@ -1,6 +1,6 @@
 /* nbt_carplay host test: the car's position from nbt-aad's file to the iPhone, over a pretend iAP2 link: offered in the
  * identification, taken out again when the iPhone refuses it, sent once it asks. By cable, and with WIRELESS over Bluetooth.
- * The place in here is made up.
+ * The place in here is made up. Then the directions: what nav.state says when a turn or a route changes.
  * SPDX-License-Identifier: GPL-3.0-only
  * Built by tests/test_carplay_host.sh with cp_loc_feed.c and cp_location.c. */
 #include <math.h>
@@ -21,7 +21,8 @@ int file_read(const char* path, void* b, unsigned size)
 { FILE* f = fopen(path, "rb"); const int n = f ? (int)fread(b, 1, size, f) : -1; if (f) fclose(f); return n; }
 int file_write(const char* path, const void* d, unsigned n)
 { FILE* f = fopen(path, "wb"); if (!f) return -1; fwrite(d, 1, n, f); fclose(f); return 0; }
-int ram_write(const char* path, const void* d, unsigned n) { return file_write(path, d, n); }
+static int g_full;   /* so many writes fail */
+int ram_write(const char* path, const void* d, unsigned n) { return g_full && g_full-- ? -1 : file_write(path, d, n); }
 volatile int g_stop;
 void cp_step(int r, const char* t) { (void)r; (void)t; }
 void cp_reached(int s) { (void)s; }
@@ -89,6 +90,71 @@ static int sentence(const char* kind, char* text)   /* of those sent since g_out
     return 0;
 }
 
+/* a 5201: the state, metres (-1: none), their text, the coming turn (-1: none) */
+static void guide(int state, int metres, const char* text, int turn)
+{
+    unsigned char m[100], v[8] = {0};
+    unsigned n = 0;
+    v[0] = (unsigned char)state;
+    if (state >= 0) n = prm(m, n, 1, v, 1);
+    put32(v, (unsigned)metres);
+    if (metres >= 0) n = prm(m, n, 10, v, 4);
+    if (text) n = prm(m, n, 11, text, (unsigned)strlen(text) + 1);
+    put16(v, (unsigned)turn);
+    if (turn >= 0) n = prm(m, n, 13, v, 2);
+    route_guidance(m, n);
+}
+static void turn_is(unsigned index, unsigned type, const char* road)
+{
+    unsigned char m[100], v[2];
+    unsigned n;
+    put16(v, index);
+    n = prm(m, 0, 1, v, 2);
+    v[0] = (unsigned char)type;
+    n = prm(m, n, 3, v, 1);
+    manoeuvre(m, prm(m, n, 4, road, (unsigned)strlen(road) + 1));
+}
+static int nav_says(const char* a, const char* b, const char* c)
+{
+    char t[900];
+    const int n = file_read(NAV_STATE, t, sizeof(t) - 1);
+    t[n > 0 ? n : 0] = 0;
+    return strstr(t, a) && strstr(t, b) && strstr(t, c);
+}
+static void directions(void)
+{
+    static char path[] = CAR_FILE "-nav";
+    unsigned char m[40], v[8] = {0};
+    g_opt.nav_state = path;
+    route_forget();
+    g_rg.state = 0;
+    turn_is(5, 2, "Old"); turn_is(6, 1, "Next"); turn_is(7, 2, "Third"); turn_is(8, 1, "Fourth");
+    guide(1, 300, "300", -1); guide(-1, -1, 0, 5);
+    ok("the first turn keeps the distance that came before it", nav_says("dist_m=300\ndist_text=300\n", "\ntype=8\n", "road=Old\n"));
+    guide(-1, -1, 0, 6);
+    ok("the next turn without a distance: none", nav_says("dist_m=-1\ndist_text=\n", "\ntype=7\n", "road=Next\n"));
+    guide(-1, 200, "200", -1); guide(-1, 20, "20", -1); guide(-1, 900, "900", -1); guide(-1, -1, 0, 7);
+    ok("its distance came just before it: kept", nav_says("dist_m=900\ndist_text=900\n", "\ntype=8\n", "road=Third\n"));
+    guide(-1, -1, 0, 7);
+    ok("the same turn again changes nothing", nav_says("dist_m=900\ndist_text=900\n", "\ntype=8\n", "road=Third\n"));
+    guide(-1, 700, 0, 8);
+    ok("metres only: the old text goes", nav_says("dist_m=700\ndist_text=\n", "\ntype=7\n", "road=Fourth\n"));
+    put32(v, 0); put32(v + 4, 1200);
+    { const unsigned n = prm(m, 0, 6, v, 8); put32(v, 9000); route_guidance(m, prm(m, n, 7, v, 4)); }
+    ok("the way to the destination", nav_says("dest_m=9000\n", "eta_s=1200\n", "status=1\n"));
+    g_full = 1; guide(0, -1, 0, -1);
+    ok("the end could not be written", nav_says("status=1\n", "road=Fourth\n", "") && g_nav_on);
+    nav_write();
+    ok("so it is written again", nav_says("status=0\n", "\ntype=0\n", "road=\n") && !g_nav_on);
+    guide(1, -1, 0, -1);
+    ok("a new route without anything writes nothing", nav_says("status=0\n", "", ""));
+    turn_is(0, 2, "New"); guide(-1, -1, 0, 0);
+    ok("nothing of the old route in the new one", nav_says("status=1\n", "dist_m=-1\ndist_text=\n", "dest_m=-1\neta_s=-1\n") && nav_says("road=New\n", "", ""));
+    guide(0, -1, 0, -1);
+    ok("over", nav_says("status=0\n", "", "") && !g_nav_on);
+    unlink(path);
+}
+
 int main(void)
 {
     static struct iap2_carplay cp;
@@ -149,6 +215,7 @@ int main(void)
     ok("a minute without the GPS: not valid any more", sentence("$GPRMC", s) && strstr(s, ",V,"));
     MSG(0xfffc, ask, 0); g_clk += 2000; g_outn = 0; SEND();
     ok("the iPhone stopped asking", !g_outn);
+    directions();
     printf("the car's GPS for the iPhone: %s\n", g_bad ? "FAILED" : "passed");
     return g_bad;
 }

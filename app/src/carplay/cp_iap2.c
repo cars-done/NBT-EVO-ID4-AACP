@@ -738,10 +738,11 @@ static struct man {
 } g_man[SLOTS];
 static struct {
     unsigned seq, state, unit, cur, next, has_next, lane, lanes_on, shown;   /* shown: 5201's 15, see iap2_route() */
-    long long dist, written, dest_m, eta_s;   /* dest_m, eta_s: to the destination, -1 = not known */
+    long long dist, written, dest_m, eta_s;   /* dest_m, eta_s: to the destination; -1 = not known, dist too */
     long long dest_at;   /* ms_now() when the iPhone gave eta_s: the cluster ages the seconds from there */
+    unsigned named, rose;   /* the iPhone named a turn on this route; its last distance was longer than the one before */
     char dist_text[16];
-} g_rg = {.dest_m = -1, .eta_s = -1};
+} g_rg = {.dist = -1, .dest_m = -1, .eta_s = -1};
 
 static struct {
     unsigned id;     /* as g_man's */
@@ -822,12 +823,10 @@ static void nav_write(void)
     char buf[800];
     const struct man *cur = man_at(g_rg.cur), *next = man_at(g_rg.next);
     const unsigned lane = g_rg.lane % SLOTS;
-    if (GUIDING && (g_rg.dist || g_rg.dist_text[0] || cur->type > 0))
+    if (GUIDING && (g_rg.dist > 0 || g_rg.dist_text[0] || cur->type > 0))
         g_nav_on = 1;
     else if (!g_nav_on)
         return;
-    if (!GUIDING)
-        g_nav_on = 0;
     const int on = GUIDING, two = on && g_rg.has_next;
     turn_log(cur, next, on, two);
     const int type = on ? nav_type(cur->type, cur->angle, cur->lht) : 0;
@@ -844,8 +843,8 @@ static void nav_write(void)
                            on && g_rg.lanes_on && g_lanes[lane].id == g_rg.lane + 1 ? g_lanes[lane].text : "",
                            ring ? cur->exits : "", exit, on ? g_rg.dest_m : -1LL, on ? g_rg.eta_s : -1LL,
                            on ? g_rg.dest_at : 0LL);
-    if (m > 0 && m < (int)sizeof(buf))
-        ram_write(NAV_STATE, buf, (unsigned)m);
+    if (m > 0 && m < (int)sizeof(buf) && !ram_write(NAV_STATE, buf, (unsigned)m) && !on)
+        g_nav_on = 0;   /* the end is in the file; if not, iap2_run() writes it again */
     g_rg.written = ms_now();
 }
 
@@ -854,6 +853,10 @@ static void route_forget(void)
 {
     memset(g_man, 0, sizeof(g_man));
     memset(g_lanes, 0, sizeof(g_lanes));
+    g_rg.cur = g_rg.next = g_rg.has_next = g_rg.lane = g_rg.lanes_on = g_rg.named = g_rg.rose = 0;
+    g_rg.dist = g_rg.dest_m = g_rg.eta_s = -1;
+    g_rg.dest_at = 0;
+    g_rg.dist_text[0] = 0;
 }
 
 static void manoeuvre(const unsigned char* p, unsigned n)
@@ -959,8 +962,11 @@ static void route_guidance(const unsigned char* p, unsigned n)
     }
     if ((v = prm_find(p, n, 15, &l)) != 0 && l >= 1)
         g_rg.shown = v[0];
-    if ((v = prm_find(p, n, 10, &l)) != 0 && l >= 4)
+    const int metres = (v = prm_find(p, n, 10, &l)) != 0 && l >= 4;
+    if (metres) {
+        g_rg.rose = g_rg.dist >= 0 && get32(v) > g_rg.dist;
         g_rg.dist = get32(v);
+    }
     if ((v = prm_find(p, n, 12, &l)) != 0 && l >= 1)
         g_rg.unit = v[0] < 5 ? units[v[0]] : 0;
     np_text(p, n, 11, g_rg.dist_text, sizeof(g_rg.dist_text));
@@ -972,6 +978,18 @@ static void route_guidance(const unsigned char* p, unsigned n)
     if ((v = prm_find(p, n, 7, &l)) != 0 && l >= 4)
         g_rg.dest_m = get32(v) < 20000000u ? (long long)get32(v) : -1;
     if ((v = prm_find(p, n, 13, &l)) != 0 && l >= 2) {
+        /* The next turn without a distance: the old turn's does not belong to it, unless the new one came just before (then it
+         * is longer). Of metres and text what did not come goes: the cluster makes its text from the metres */
+        if (g_rg.named && g_rg.cur != get16(v) && (metres || !g_rg.rose)) {
+            if (!metres)
+                g_rg.dist = -1;
+            if (!prm_find(p, n, 11, &l))
+                g_rg.dist_text[0] = 0;
+        }
+        if (g_rg.cur != get16(v))
+            g_rg.rose = 0;
+        g_rg.named = 1;
+        v = prm_find(p, n, 13, &l);
         g_rg.cur = get16(v);
         g_rg.has_next = l >= 4;
         if (g_rg.has_next)
@@ -1379,7 +1397,7 @@ int iap2_run(struct stream* s, const struct iap2_carplay* cp)
     queue_clear();
     memset(&g_l, 0, sizeof(g_l));
     route_forget();   /* the iPhone says everything again on a new link */
-    g_rg.state = g_rg.lanes_on = 0;
+    g_rg.state = 0;
     g_nav_on = 0;
     iap2_call = 0;
     phone_over();
@@ -1433,8 +1451,8 @@ int iap2_run(struct stream* s, const struct iap2_carplay* cp)
         /* nbt_cluster shows the guidance only while nav.state is younger than 15 s; the iPhone sends nothing while
          * nothing changes (standing at a light), so the file is written again every 5 s (car 2026-11-24: the arrow
          * went on and off) */
-        if (GUIDING && ms_now() - g_rg.written > 5000)
-            nav_write();
+        if ((GUIDING && ms_now() - g_rg.written > 5000) || (!GUIDING && g_nav_on && ms_now() - g_rg.written > 1000))
+            nav_write();   /* the second: a route's end that could not be written */
         if (g_l.rg_at && ms_now() >= g_l.rg_at) {
             g_l.rg_at = 0;
             if (!g_l.rg_seen && g_l.authenticated && g_l.rg_tries < 3) {
