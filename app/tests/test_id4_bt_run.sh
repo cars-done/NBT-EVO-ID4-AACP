@@ -288,4 +288,18 @@ check "connected again: registered anew, the phone is taken" '[ "$(grep -c "^BSS
 check "the hotspot was on all the time" '! grep -q "rf_on=0" "$t/calls"'
 touch "$t/calls.dies"; sleep 1; kill -TERM $p; wait $p; rc=$?
 check "stopped while the connection is gone: the car as before" '[ $rc = 0 ] && same'
+# the ignition off while the head unit stays on: the car forgets the service and the events, and does not take back what it does not know
+rm -f "$t/calls"*
+FAKE_DEAF=2 NBT_SPP_REREG_S=2 "$t/app" --id4-bt run > "$t/log" 2>&1 & p=$!
+until_log "Id4Bt. ready"; touch "$t/calls.forgets"; until_log "): BSS_USPP_OK"
+check "forgotten by the car: announced again, and the phone is taken" 'grep -q "had forgotten the service: announced again" "$t/log" && grep -q "): BSS_USPP_OK" "$t/log" && [ "$(grep -c "^BSS_GAP_RegisterEvents" "$t/calls")" = 6 ]'
+kill -TERM $p; wait $p; rc=$?; check "... and ends with the car as before" '[ $rc = 0 ] && same'
+# the car does not take it back, but still has it: nothing changes, and the next round works
+rm -f "$t/calls"*
+FAKE_DEAF=99 NBT_SPP_REREG_S=1 "$t/app" --id4-bt run > "$t/log" 2>&1 & p=$!
+until_log "Id4Bt. ready"; touch "$t/calls.keeps"; until_log "SppUuidDeregister.*ERROR_DEFAULT"; sleep 1.5
+check "not taken back, still there: left as it is" 'grep -q "service=1" "$t/calls.state" && ! grep -q "forgotten\|refused the service" "$t/log" && [ "$(grep -c "^BSS_GAP_RegisterEvents" "$t/calls")" = 3 ]'
+rm "$t/calls.keeps"; until_log "SppUuidDeregister.*ERROR_NONE"; sleep 0.5; check "... and made new later" 'grep -q "service=1" "$t/calls.state"'
+kill -TERM $p; wait $p; rc=$?; check "... and ends with the car as before" '[ $rc = 0 ] && same'
+
 [ $fails = 0 ] && echo "test_id4_bt_run: OK" || { echo "test_id4_bt_run: $fails FAILED"; tail -20 "$t/log"; exit 1; }
