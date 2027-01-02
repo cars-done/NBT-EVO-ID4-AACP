@@ -5,6 +5,13 @@ Side View. A Wi-Fi adapter (W2 to W5, without details) works in a BMW 428i. The 
 
 Park the car, gear in P, for everything that does not need a drive. On a drive the passenger does the testing, never the driver.
 
+**In the next version**
+
+| | Do this | Should happen |
+|---|---|---|
+| V1 | A phone without a cable over the car's hotspot, for an hour or more, parked or on a drive | The connection stays. If the car's Wi-Fi goes off, the phone is back by itself within about a minute. Save logs in any case, please |
+| V2 | The same: switch the ignition off, wait a minute, and switch it on again. Then the same, but leave the car and lock it | The phone comes back after the first. After the second the head unit goes to sleep as always |
+
 **New in 1.8.4**
 
 | | Do this | Should happen |

@@ -58,6 +58,7 @@ WFLOG=$D/nbt-aad-id4-wifi.log
 WFON=$D/nbt-aad-id4.wifi-on      # who keeps it running (start_wifi); gone = it ends
 STCFG=$D/nbt-aad-id4-stick.cfg   # the stick's network for nbt-aad, written by --id4-bt run
 RUNF=$D/nbt-aad-id4.hotspot      # what --id4-bt run was started for: 1 = with the hotspot, 0 = without
+BACK=$D/nbt-aad-id4-hotspot.back # another text in it each time the hotspot was off and is back (--id4-bt run)
 MODEF=$D/nbt-aad-id4.mode        # what nbt-aad was started for: usb, wlan, bt or stick
 STATE=$D/nbt-aad-state           # nbt-aad's record: "<state> <pid> <overlay> <beat> ..."
 WATCH=$D/nbt-aad-id4.watch       # the pid of the nbt-aad that is looked after (watch_daemon); gone = it was stopped on purpose
@@ -360,9 +361,13 @@ watch_daemon() {
     echo $1 > $WATCH
     (   trap - 0; trap "" 1
         last=; still=0; said=
+        seen=; [ -f $BACK ] && read seen < $BACK
         while sleep ${NBT_WATCH_S:-5}; do
             who=; [ -f $WATCH ] && read who < $WATCH
             [ "$who" = $1 ] || exit 0
+            # the hotspot was off: nbt-carplay listens on addresses that were gone with it
+            now=; [ -f $BACK ] && read now < $BACK
+            if [ -n "$now" ] && [ "$now" != "$seen" ]; then seen=$now; cp_hotspot && sh $HERE/${0##*/} cp-back; fi
             if kill -0 $1 2>/dev/null; then
                 p=; beat=; [ -f $STATE ] && read st p ov beat rest < $STATE
                 if [ "$p" = $1 ] && [ -n "$beat" ] && [ "$beat" = "$last" ]; then still=$((still+1)); else still=0; fi
@@ -382,6 +387,12 @@ watch_daemon() {
             exec sh $HERE/${0##*/} revive $1
         done
     ) </dev/null >/dev/null 2>&1 &
+}
+# CarPlay over the hotspot, started anew; everything else stays as it is.
+cp_back() {
+    if ! cp_hotspot || ! running; then return 0; fi     # stopped meanwhile
+    echo "the hotspot was off: CarPlay is started again" >> $WATCHLOG
+    stop_carplay && apply
 }
 # $1: the pid of the one that ended.
 revive() {
@@ -671,6 +682,7 @@ cp-later)
     keep_name
     ;;
 revive)     lock; revive "$2" ;;     # from watch_daemon only
+cp-back)    lock; cp_back ;;         # the same
 stop-all)   rm -f $AAON $CPON $AALATER $CPLATER; lock; stop_all || exit 1 ;;
 reboot)
     rm -f $NOBOOT

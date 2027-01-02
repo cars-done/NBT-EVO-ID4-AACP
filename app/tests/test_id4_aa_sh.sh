@@ -330,6 +330,17 @@ rm "$t/order" "$L"; touch "$t/deep" "$t/ram/nbt-aad-nav.state"; export NBT_GONE_
 check "still there after the KILL: watched on, no second one" '[ "$(main)" = $a ] && [ $(n "start main.*") = 1 ] && [ $(grep -c "is still there" "$L") = 1 ]'
 rm "$t/deep"; starts 2; check "gone at last: started again, without the old arrow" '[ "$(main)" != $a ] && up "$MAIN" && [ $(n "start main.*") = 2 ] && [ ! -e "$t/ram/nbt-aad-nav.state" ]'
 unset NBT_GONE_S; aa stop-all
+# the hotspot was off and is back (--id4-bt run says so): CarPlay's two programs start anew, once for each time, and nothing else does
+back="$t/ram/nbt-aad-id4-hotspot.back"; cpn() { for i in $(seq 100); do [ $(n "start nbt-carplay.*") -ge $1 ] && break; sleep 0.1; done; sleep 2; }
+echo 100.5 > "$back"; rm -f "$t/order" "$L"; aa start bt; aa cp-start; a=$(main); sleep 2
+check "what was before the start does not count" '[ $(n "start nbt-carplay.*") = 1 ] && up "$CP --cfg"'
+echo 200.5 > "$back"; cpn 2
+check "the hotspot was off: CarPlay starts anew, once" '[ $(n "start nbt-carplay.*") = 2 ] && [ $(n "start carplay.*") = 2 ] && up "$CP --cfg" && up "$CPB" && grep -q "the hotspot was off" "$L"'
+check "... Android Auto and the hotspot go on" '[ "$(main)" = $a ] && [ $(n "start main.*") = 1 ] && [ $(n "stop run") = 0 ] && up "$HOT"'
+aa cp-stop; echo 300.5 > "$back"; sleep 2; check "CarPlay is off: nothing starts" '[ $(n "start nbt-carplay.*") = 2 ] && ! up "$CP" && up "$MAIN"'
+mkdir -p "$t/NbtCarPlay4"; echo wired > "$conn"; aa cp-start; echo 400.5 > "$back"; sleep 2
+check "CarPlay by cable: it goes on" '[ $(n "start nbt-carplay.*") = 3 ] && up "$CP --usb"'
+aa stop-all; rm -r "$t/NbtCarPlay4"; rm "$back"
 # the same at Stop and Restart: its pid file stays, nothing is started beside it, and once it has gone all is as before
 cp "$t/plug/aa.sh" "$t/aa-was"; sed -i -e "s#kill -KILL \$pid#{ [ -e $t/deep ] || & ; }#" -e "s#kill -TERM \$pid#{ [ -e $t/deep ] || & ; }#" -e 's# -lt \(15\|30\|60\) \]# -lt 1 ]#' "$t/plug/aa.sh"
 export NBT_GONE_S=1; phone idle -; rm "$t/order"; aa start bt; a=$(main); touch "$t/deep"; aa restart

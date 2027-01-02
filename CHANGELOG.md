@@ -1,10 +1,10 @@
 # Changelog
 
-Every version up to 1.8.3 has run in cars. Where no owner has reported on a single point yet, its entry says so.
+Every version up to 1.8.4 has run in cars. Where no owner has reported on a single point yet, its entry says so.
 
 | Version | State |
 |---|---|
-| 1.8.4 beta | Tested on a PC, not in a car yet |
+| 1.8.4 beta | Tested in a car |
 | 1.8.3 beta | Tested in a car |
 | 1.8.2 beta | Tested in a car |
 | 1.8.1 beta | Tested in a car |
@@ -19,9 +19,17 @@ Every version up to 1.8.3 has run in cars. Where no owner has reported on a sing
 | 1.6 pre-release | Tested in a car |
 | 1.0 to 1.5 beta | Tested in a car |
 
+## Next version
+
+Not released yet. Tested on a PC, not in a car yet.
+
+- Without a cable over the car's hotspot: in one car the hotspot goes off after 10 to 20 minutes, and only Restart helped ([discussion 79](../../discussions/79)). Why is not known yet. Now our program asks the car every 10 seconds whether its hotspot is on.
+  If it is off and a phone is still connected to the car's Bluetooth, it is switched on again, with our name, password and WPA2, and the phone can come back. If it goes off three times in a row, it stays off until Restart. The log says when it went off.
+  To switch this off: `NBT_HOTSPOT_CHECK_S=0` in the file `settings`
+
 ## 1.8.4 beta
 
-Tested on a PC, not in a car yet.
+Runs in two F30 with CarPlay without a cable. In one of them the directions and the song now show in the cluster and head-up display; the correction for that came with 1.8.2 ([report](../../discussions/78)). In the other one the car's hotspot goes off after 10 to 20 minutes ([report](../../discussions/79)). The points below have no report yet.
 
 - The touchpad on top of the controller works the phone: a swipe up or down is a turn of the controller, a swipe to the left or right is a tilt, and a double tap is a push. In Android Auto and CarPlay, for cars whose controller has
   a touchpad. Off at first: Settings > "Touchpad (test)" in both menus, at once, without Restart. Wish of several owners ([issue 32](../../issues/32))

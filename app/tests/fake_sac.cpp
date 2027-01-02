@@ -117,10 +117,16 @@ extern "C" int sss_write(void*, const char* b, unsigned n) {
             deaf = true;
             cpServer = cpClient = false;
         }
+        if (file(".rfoff")) {     // the hotspot goes off by itself; .reset: and has the car's own settings again
+            unlink((std::string(getenv("FAKE_LOG")) + ".rfoff").c_str());
+            st["rf_on"] = "0";
+            if (file(".reset")) { st["ssid"] = "'Marvell Micro AP'"; st["encryption"] = "0"; st["keylist"] = ""; st["dhcp"] = "2"; }
+        }
+        if (file(".rfon")) { unlink((std::string(getenv("FAKE_LOG")) + ".rfon").c_str()); st["rf_on"] = "1"; }
         if (meth == "BSS_GAP_RegisterEvents") deaf = false;
         const char* ff = getenv("FAKE_FAIL");
         const bool fail = ff && meth == ff;
-        const bool silent = getenv("FAKE_SILENT") && meth == getenv("FAKE_SILENT");
+        const bool silent = (getenv("FAKE_SILENT") && meth == getenv("FAKE_SILENT")) || (meth == "NWS_IEEE80211_getRF" && file(".mute"));
         std::string r = "result=0", e = "error=BSS_GAP_ERROR_NONE", out;
         if (silent) {}   // not even received
         else if (fail) out = par + " result=5 error=BSS_GAP_ERROR_DEFAULT";
@@ -137,7 +143,7 @@ extern "C" int sss_write(void*, const char* b, unsigned n) {
                     if (k == "keylist" && open) out = par + " keylist={  } keyindex=0 result=2036";
                     else out = par + " " + k + "=" + st[k] + " " + r;
                 } else if (k == "keylist" && open) out = par + " result=2036";   // as the unit: a password needs WPA first
-                else if (getenv("FAKE_IGNORE") && meth == getenv("FAKE_IGNORE")) {}
+                else if ((getenv("FAKE_IGNORE") && meth == getenv("FAKE_IGNORE")) || (k == "encryption" && file(".ignores"))) {}
                 else nbt::gcfField(par, k, st[k]);
                 if (k == "encryption" && meth[14] == 's' && st[k] == "0") st["keylist"] = "";
             }

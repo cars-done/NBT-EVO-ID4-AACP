@@ -511,6 +511,15 @@ static void recoverWifiPath(const char* why) {
     fflush(stdout);
 }
 
+// --id4-bt has seen the hotspot go off and come back, also while a session was running and nobody looked here (id4_bt.cpp, HotspotWatch).
+static bool hotspotCameBack() {
+    static std::string last;
+    std::string s;
+    if (!nbt::readWholeFile("/dev/shmem/nbt-aad-id4-hotspot.back", s) || s.empty() || s == last) return false;
+    last = s;
+    return true;
+}
+
 // The hotspot's name and password (NBT_AP_CFG, written by --id4-bt). Without them there is nothing a phone could be told.
 static const int kApCfgRecheckSec = 10;
 
@@ -527,6 +536,7 @@ static void* wirelessThread(void*) {
     int apCfgState = -1;        // hotspot config: -1 not checked yet, 0 none, 1 present
     uint32_t apCfgChecked = 0;
     int fails = 0;              // handshakes in a row that failed
+    hotspotCameBack();          // what was before our start does not count
     while (g_running) {
         // Nothing to do while a session is running; re-arm after it ends.
         if (g_sessionActive && !carplayGivesWay()) { sleep(1); continue; }
@@ -539,6 +549,7 @@ static void* wirelessThread(void*) {
                 else if (apState == 0) recoverWifiPath("the car's hotspot came back");
                 apState = st;
             }
+            if (hotspotCameBack()) recoverWifiPath("the car's hotspot was off for a while");
         }
 
         // No hotspot config: leave the phone's Bluetooth link alone and look again every kApCfgRecheckSec.

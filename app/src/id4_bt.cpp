@@ -320,6 +320,22 @@ bool restoreHotspot(GcfClient& g) {
     return ok;
 }
 
+// The car checks a password against the security in force, so that comes first.
+bool setOurs(GcfClient& g, const std::string& ssid, const std::string& pass, int channel) {
+    return set(g, "IEEE80211_setSSID", "ssid='" + ssid + "'") &&
+           set(g, "IEEE80211_setSSIDBroadcast", "broadcast_on=1") &&
+           (channel <= 0 || set(g, "IEEE80211_setChannel", "channel=" + num(channel))) &&
+           set(g, "IEEE80211_setEncryptionMode", "encryption=" + num(NBT_ID4_WPA2)) &&
+           set(g, "IEEE80211_setKeylist", "keyindex=0 keylist={ '" + pass + "' }");
+}
+// Read back before anything is on the air: never an open network.
+bool hasOurs(GcfClient& g, const std::string& ssid, const std::string& pass) {
+    std::string v, k;
+    const std::string n = nws(g, "IEEE80211_getSSID"), keys = nws(g, "IEEE80211_getKeylist");
+    return gcfField(n, "ssid", v) && gcfUnquote(v) == ssid && gcfField(keys, "keylist", k) && k.find("'" + pass + "'") != std::string::npos &&
+           id4Int(nws(g, "IEEE80211_getEncryptionMode"), "encryption") == NBT_ID4_WPA2;
+}
+
 bool startHotspot(GcfClient& g, int channel) {
     if (access(kBackup, F_OK) == 0) {
         printf("[Id4Bt] an earlier run did not put the hotspot back: doing that first\n");
@@ -380,18 +396,8 @@ bool startHotspot(GcfClient& g, int channel) {
         printf("[Id4Bt] cannot keep a copy of the car's settings: nothing changed\n");
         return false;
     }
-    // The car checks a password against the security in force, so that comes first.
-    if (!set(g, "IEEE80211_setSSID", "ssid='" + ssid + "'") ||
-        !set(g, "IEEE80211_setSSIDBroadcast", "broadcast_on=1") ||
-        (channel > 0 && !set(g, "IEEE80211_setChannel", "channel=" + num(channel))) ||
-        !set(g, "IEEE80211_setEncryptionMode", "encryption=" + num(NBT_ID4_WPA2)) ||
-        !set(g, "IEEE80211_setKeylist", "keyindex=0 keylist={ '" + pass + "' }"))
-        return false;
-    // Read back before anything is on the air: never an open network.
-    std::string v, k;
-    const std::string n = nws(g, "IEEE80211_getSSID"), keys = nws(g, "IEEE80211_getKeylist");
-    if (!gcfField(n, "ssid", v) || gcfUnquote(v) != ssid || !gcfField(keys, "keylist", k) || k.find("'" + pass + "'") == std::string::npos ||
-        id4Int(nws(g, "IEEE80211_getEncryptionMode"), "encryption") != NBT_ID4_WPA2) {
+    if (!setOurs(g, ssid, pass, channel)) return false;
+    if (!hasOurs(g, ssid, pass)) {
         printf("[Id4Bt] the hotspot did not take our name, password or WPA2: not switched on\n");
         return false;
     }
@@ -423,6 +429,97 @@ bool stickUp() {
     return true;
 }
 bool envOn(const char* name) { const char* e = getenv(name); return e && *e == '1'; }
+
+int sessionUp();
+
+// The hotspot can go off under us: in a 328i F30 after 10 to 20 minutes, why is not known, and the car does it with the ignition.
+// Nobody noticed, and only Restart helped. So the car is asked every 10 s (NBT_HOTSPOT_CHECK_S, 0: never). Off twice in a row, and with
+// a phone on the car's Bluetooth, which is not so in a car that is being switched off: it is switched on again. Three times at most
+// until it has stayed on for 5 minutes, for a driver who does not want it, or a car that cannot. Afterwards nbt-aad needs a new
+// listening socket, and nbt-carplay a new start: kBack tells them, with another text each time (main.cpp, aa.sh watch_daemon).
+#ifndef NBT_HOTSPOT_STAY_S
+#define NBT_HOTSPOT_STAY_S 300
+#endif
+const char kBack[] = NBT_ID4_RAM "/nbt-aad-id4-hotspot.back";
+class HotspotWatch {
+public:
+    explicit HotspotWatch(int channel) : channel_(channel), every_(10), off_(0), tries_(0), looks_(0), since_(up()), pending_(0), said_(false), other_(false) {
+        const char* e = getenv("NBT_HOTSPOT_CHECK_S");
+        if (e && *e) every_ = atoi(e);
+        next_ = up() + every_;
+        unlink(kBack);
+    }
+    ~HotspotWatch() { unlink(kBack); }
+    void pass(GcfClient& g) {
+        if (every_ <= 0 || up() < next_) return;
+        next_ = up() + every_;
+        const int rf = id4Int(quiet(g, "getRF"), "rf_on");
+        if (rf < 0) return;   // no answer: nothing is known
+        if (rf) on(g); else gone(g);
+    }
+
+private:
+    static std::string quiet(GcfClient& g, const char* what) {   // not in the log: every 10 s
+        return g.call(std::string("NWS_IEEE80211_") + what, std::string("interface='") + kIf + "'", 2);
+    }
+    void tell() {
+        char b[32];
+        snprintf(b, sizeof(b), "%.3f\n", up());
+        pending_ = 0;
+        if (!writePrivate(kBack, b)) printf("[Id4Bt] cannot write %s\n", kBack);
+    }
+    void on(GcfClient& g) {
+        if (off_) {
+            printf("[Id4Bt] [%9.3f] the car's hotspot is on again, not by us\n", up());
+            off_ = 0;
+            since_ = pending_ = up();
+        }
+        said_ = false;
+        // a CarPlay session that still counts as up has lived through it, or ends soon
+        if (pending_ > 0 && sessionUp() != 1) tell();
+        else if (pending_ > 0 && up() >= pending_ + 60) pending_ = 0;
+        if (tries_ && up() >= since_ + NBT_HOTSPOT_STAY_S) tries_ = 0;
+        if (++looks_ % 6 != 0 || other_) return;
+        std::string cfg, v;
+        if (!readWholeFile(kApCfg, cfg) || !gcfField(quiet(g, "getSSID"), "ssid", v) || gcfUnquote(v) == cfgLine(cfg, "SSID")) return;
+        other_ = true;
+        printf("[Id4Bt] [%9.3f] the car's hotspot is on, but has another name: '%s'\n", up(), logName(gcfUnquote(v)).c_str());
+    }
+    void gone(GcfClient& g) {
+        if (++off_ == 1) { printf("[Id4Bt] [%9.3f] the car's hotspot has gone off, %.0f s after it went on\n", up(), up() - since_); return; }
+        const char* why = tries_ >= 3 ? "it went off three times in a row" : NULL;
+        if (!why && id4Connected(g.call("BSS_GAP_DeviceListGet", "", 5)).empty()) why = "no phone is on the car's Bluetooth";
+        if (why) {
+            if (!said_) printf("[Id4Bt] [%9.3f] the hotspot stays off: %s\n", up(), why);
+            said_ = true;
+            return;
+        }
+        said_ = false;
+        ++tries_;
+        const bool ok = again(g);
+        printf("[Id4Bt] [%9.3f] the hotspot %s, try %d\n", up(), ok ? "is on again" : "could NOT be switched on again", tries_);
+        next_ = up() + every_;
+        if (!ok) return;
+        off_ = 0;
+        since_ = up();
+        tell();
+    }
+    bool again(GcfClient& g) {
+        std::string cfg;
+        if (!readWholeFile(kApCfg, cfg)) return false;
+        const std::string ssid = cfgLine(cfg, "SSID"), pass = cfgLine(cfg, "Passphrase");
+        if (ssid.empty() || !id4ApKeyOk(pass)) return false;
+        if (!hasOurs(g, ssid, pass)) {
+            printf("[Id4Bt] the car has dropped our name, password or WPA2: set once more\n");
+            if (!setOurs(g, ssid, pass, channel_) || !hasOurs(g, ssid, pass)) return false;
+        }
+        if (id4Int(nws(g, "DHCP_getMode"), "mode") != 0 && !set(g, "DHCP_setMode", "mode=0")) return false;
+        return !g_stop && set(g, "IEEE80211_setRF", "rf_on=1", 30) && id4Int(nws(g, "IEEE80211_getRF"), "rf_on") == 1;
+    }
+    int channel_, every_, off_, tries_, looks_;
+    double since_, pending_, next_;   // on since; when it came back by itself and nobody has been told yet
+    bool said_, other_;
+};
 
 bool announce(GcfClient& g);
 
@@ -600,8 +697,10 @@ int run(GcfClient& g, int channel) {
     std::string lateFor;                    // a phone whose link was accepted without an answer so far
     const char* lateCall = "BSS_USPP_Connect";
     bool events = true;                     // the car tells us of a phone that asks (false: after a lost connection, not yet)
+    HotspotWatch watch(channel);
     while (ok && !g_stop) {
         ramlog::startAgain();
+        if (hotspot && !g.dead()) watch.pass(g);
         std::string m;
         const bool got = g.event(m, 0.5);
         if (g.dead()) {
