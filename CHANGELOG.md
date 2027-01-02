@@ -4,6 +4,7 @@ Every version up to 1.8.3 has run in cars. Where no owner has reported on a sing
 
 | Version | State |
 |---|---|
+| 1.8.4 beta | Tested on a PC, not in a car yet |
 | 1.8.3 beta | Tested in a car |
 | 1.8.2 beta | Tested in a car |
 | 1.8.1 beta | Tested in a car |
@@ -18,9 +19,9 @@ Every version up to 1.8.3 has run in cars. Where no owner has reported on a sing
 | 1.6 pre-release | Tested in a car |
 | 1.0 to 1.5 beta | Tested in a car |
 
-## Next version
+## 1.8.4 beta
 
-Not released yet. Tested on a PC, not in a car yet.
+Tested on a PC, not in a car yet.
 
 - The touchpad on top of the controller works the phone: a swipe up or down is a turn of the controller, a swipe to the left or right is a tilt, and a double tap is a push. In Android Auto and CarPlay, for cars whose controller has
   a touchpad. Off at first: Settings > "Touchpad (test)" in both menus, at once, without Restart. Wish of several owners ([issue 32](../../issues/32))
@@ -50,7 +51,7 @@ Runs in a 435d F32 ([report](../../discussions/35)) and a 340i F30 ([report](../
   ([discussion 35](../../discussions/35), [pull request 73](../../pull/73)). Sometimes the phone also does not ask although the service is there: cause not known yet
 - Android Auto: after RADIO the radio kept playing when Android Auto was back, although the phone played again ([issue 58](../../issues/58)). Now, when the phone starts to play while the car plays something else, our program asks the
   car once for the phone's sound. It does not in a call, or when you choose another source yourself. To switch it off: `NBT_PLAY_SOURCE=0` in the file `settings`. "Save logs" shows which sources the car plays.
-  In a 340i F30 the phone's sound comes back after RADIO once play is pressed. If Android Auto starts by itself while the radio plays, the radio still goes on: the next version has a correction
+  In a 340i F30 the phone's sound comes back after RADIO once play is pressed. If Android Auto starts by itself while the radio plays, the radio still goes on: 1.8.4 has a correction
 
 ## 1.8.2 beta
 
