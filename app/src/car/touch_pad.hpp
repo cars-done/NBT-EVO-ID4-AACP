@@ -43,6 +43,8 @@ public:
         kNear = 900,          // how far apart the two may be
         kBeforeMs = 300,      // nothing on the pad before the first tap: a resting finger flickers
         kGoneMs = 170,        // no message for so long: the finger is gone
+        kLostMs = 400,        // messages, but none of them says where the finger is
+        kSplitMs = 100,       // a touch begins once: 'first' said again, or the finger gone for a moment so soon, is the same touch
         kHandMs = 700,        // after the knob was used: the hand lies on it, and on the pad
         kSampleMs = 40,
         kBytes = 13
@@ -50,7 +52,7 @@ public:
 
     PadTouch() { reset(); haveLast_ = false; hand_ = false; handMs_ = 0; lastMs_ = 0; }
 
-    void reset() { down_ = false; way_ = kOpen; taps_ = 0; ended_ = false; endMs_ = 0; x0_ = y0_ = x_ = y_ = 0; t0_ = at_ = begin_ = 0; moved_ = mayTap_ = false; }
+    void reset() { down_ = false; way_ = kOpen; taps_ = 0; ended_ = false; endMs_ = 0; x0_ = y0_ = x_ = y_ = 0; t0_ = at_ = heard_ = begin_ = 0; moved_ = mayTap_ = false; }
 
     // The knob was turned, tilted or pressed, or a key of the controller: this touch is none, and no new one for a while.
     void hand(uint32_t now) { hand_ = true; handMs_ = now; way_ = kDead; taps_ = 0; }
@@ -71,7 +73,7 @@ public:
     // From time to time: the end of a touch that nobody tells us about.
     PadStep later(uint32_t now) {
         PadStep out;
-        if (down_ && since(at_, now) >= kGoneMs) lift(out);
+        if (down_ && (since(heard_, now) >= kGoneMs || since(at_, now) >= kLostMs)) lift(out);
         return out;
     }
     bool waiting() const { return down_; }
@@ -83,13 +85,13 @@ private:
     static int32_t since(uint32_t then, uint32_t now) { return (int32_t)(now - then); }   // below 0: a little before it
 
     void sample(const uint8_t* s, uint32_t t, PadStep& out) {
-        if (s[4] > 1) return;
+        if (s[4] > 1) { heard_ = t; return; }               // no position, and no end either
         if (s[4] == 1) { lift(out); return; }
         const int x = s[0] << 8 | s[1], y = s[2] << 8 | s[3];
         if (x > 4095 || y > 4095) return;
-        if (down_ && s[5] == 1 && t != begin_) lift(out);
+        if (down_ && s[5] == 1 && since(begin_, t) >= kSplitMs) lift(out);
         if (!down_) { begin(x, y, t); return; }
-        at_ = t;
+        at_ = heard_ = t;
         x_ = x;
         y_ = y;
         move(out);
@@ -97,6 +99,7 @@ private:
 
     void begin(int x, int y, uint32_t t) {
         if (hand_ && since(handMs_, t) >= kHandMs) hand_ = false;
+        if (taps_ == 1 && since(begin_, t) < kSplitMs) { taps_ = 0; ended_ = false; }   // one tap, not two
         // the second tap comes soon after the first and near it; the first one after a pause
         if (taps_ == 1 && !(since(endMs_, t) <= kBetweenMs && far(x - x0_) <= kNear && far(y - y0_) <= kNear)) taps_ = 0;
         mayTap_ = taps_ == 1 || !ended_ || since(endMs_, t) >= kBeforeMs;
@@ -105,7 +108,7 @@ private:
         way_ = hand_ ? kDead : kOpen;
         x0_ = x_ = x;
         y0_ = y_ = y;
-        t0_ = at_ = begin_ = t;
+        t0_ = at_ = heard_ = begin_ = t;
     }
 
     void move(PadStep& out) {
@@ -143,7 +146,7 @@ private:
     Way way_;
     int taps_;                          // good ones so far
     int x0_, y0_, x_, y_;               // counted from, now
-    uint32_t t0_, begin_, at_, endMs_, handMs_, lastMs_;
+    uint32_t t0_, begin_, at_, heard_, endMs_, handMs_, lastMs_;
     uint8_t last_[kBytes];
 };
 

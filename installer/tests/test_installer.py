@@ -289,12 +289,15 @@ class Install(Base):
     def test_update_keeps_the_settings(self):
         self.install()
         self.car.plugin('NbtAad4/settings').write_text('NBT_WAZE=0\n')
-        self.car.plugin('NbtAad4/crashed').write_text('x')
+        for name in ('crashed', 'keyhold-crashed', 'keyhold-try', 'keyhold-try2', 'no-key-hold'):
+            self.car.plugin('NbtAad4/' + name).write_text('x')
         newer = self.new_package('1.1 test', 'newer')
         self.install(newer)
         self.assert_installed(newer)
         self.assertEqual(self.car.plugin('NbtAad4/settings').read_text(), 'NBT_WAZE=0\n')
-        self.assertFalse(self.car.plugin('NbtAad4/crashed').exists())
+        for name in ('crashed', 'keyhold-crashed', 'keyhold-try', 'keyhold-try2'):
+            self.assertFalse(self.car.plugin('NbtAad4/' + name).exists(), name)
+        self.assertTrue(self.car.plugin('NbtAad4/no-key-hold').exists())    # the owner's own choice
 
     def test_firmware_in_one_file(self):
         """up to 1.7 beta every adapter's firmware was a file of its own: gone after an update, other files there stay"""
@@ -730,11 +733,14 @@ class Others(Base):
         for name, text in (('NbtAad4/connection', 'cable\n'), ('NbtAad4/song-info.on', 'on\n'), ('NbtAad4/day.night', 'night\n'), ('NbtAad4/phone.front', 'off\n'), ('NbtAad4/cluster.noeta', 'on\n'),
                            ('NbtAad4/settings', 'NBT_CLUSTER=0\nNBT_AP_PSK=secret5\n'), ('NbtAad4/volume-bar.off', ''),
                            ('NbtCarPlay4/connection', 'bt\n'), ('NbtAad4/ap.key', 'secret6'), ('NbtAad4/ap.bak', 'secret7'),
-                           ('NbtAad4/wifi.psk', 'secret8'), ('NbtAad4/start.guard', '1\n')):
+                           ('NbtAad4/wifi.psk', 'secret8'), ('NbtAad4/start.guard', '1\n'),
+                           ('NbtAad4/touchpad.on', ''), ('NbtAad4/start.early', ''), ('NbtAad4/keys-idrive', ''), ('NbtAad4/no-key-hold', ''),
+                           ('NbtAad4/keyhold-crashed', ''), ('NbtAad4/cluster.third', 'yes\n'), ('NbtCarPlay4/sound-bluetooth', ''), ('NbtAad4/start.name', 'secret9')):
             self.car.plugin(name).write_text(text)
         text = self.overview()
         for line in ('NbtAad4/connection: cable', 'NbtAad4/song-info.on: on', 'NbtAad4/day.night: night', 'NbtAad4/phone.front: off', 'NbtAad4/cluster.noeta: on', 'NbtAad4/volume-bar.off: (empty)',
-                     'NbtCarPlay4/connection: bt', 'NBT_CLUSTER=0'):
+                     'NbtCarPlay4/connection: bt', 'NBT_CLUSTER=0', 'NbtAad4/touchpad.on:', 'NbtAad4/start.early:', 'NbtAad4/keys-idrive:',
+                     'NbtAad4/no-key-hold:', 'NbtAad4/keyhold-crashed:', 'NbtAad4/cluster.third: yes', 'NbtCarPlay4/sound-bluetooth:'):
             self.assertIn(line, text)
         for private in ('secret', 'ap.key:', 'wifi.psk:', 'start.guard:'):
             self.assertNotIn(private, text)

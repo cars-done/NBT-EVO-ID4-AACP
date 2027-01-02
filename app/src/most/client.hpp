@@ -12,7 +12,7 @@
 // for the iPhone's calls in the cluster and in iDrive (car/car_calls.hpp), which sends them only while that setting is on, and
 // for the iPhone's ticks in the car's Bluetooth settings (car/phone_link.hpp), only while CarPlay has its own sound and after it,
 // and for the arrival time and the distance to the destination in the cluster (id4_cluster.cpp), and to switch the controller's
-// touchpad on (car/touch_pad.hpp), only with its setting.
+// touchpad on (car/touch_pad.hpp), only with its setting. And one question, for the car's table of sources (phone_source.hpp).
 // This folder is the library: no Android Auto code, no environment reads, no consumer names.
 //
 // What reaches a route depends on the message class (most/msg.hpp): normal and noinfo messages as they are, segments only

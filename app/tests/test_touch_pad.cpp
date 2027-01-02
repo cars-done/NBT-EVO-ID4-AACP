@@ -3,6 +3,7 @@
 // DsiClient: one kind of request only, to the controller only, only while it is wanted, and never an "off".
 #undef NDEBUG
 #include "car/touch_pad.hpp"
+#include "phone_source.hpp"
 #include "car/car_calls.hpp"
 #include "car/phone_link.hpp"
 #include "most_fixture.hpp"
@@ -104,6 +105,13 @@ static void fingers() {
         p.msg(a, b); p.msg(up, a); assert(!p.push); p.msg(b, up); assert(p.push == 1);
         p.wait(1000); assert(p.push == 1);
     }
+    {   // one tap that bounces as the finger lands is one tap, and two of them are a press
+        const P a = { 2000, 2000, 0, 1 }, again = { 2010, 2000, 0, 1 }, off = { 2000, 2000, 1, 0 }, end = { 2010, 2000, 0, 0 };
+        { Pad p; p.msg(a, again); p.wait(1000); assert(p.none()); }
+        { Pad p; p.msg(a, off); p.msg(again, end); p.wait(1000); assert(p.none()); }
+        { Pad p; p.msg(a, again); p.wait(160); p.msg(a, again); p.wait(1000); assert(p.push == 1); }
+        { Pad p; p.msg(a, off); p.msg(again, end); p.wait(160); p.msg(a, off); p.msg(again, end); p.wait(1000); assert(p.push == 1); }
+    }
     {   // a resting finger that flickers: long touches, hardly a pause between them
         Pad p;
         for (int i = 0; i < 10; ++i) { p.stroke(2000, 2000, 2010, 2000, 6); p.wait(100); p.tap(2000, 2000); p.wait(40); }
@@ -125,6 +133,15 @@ static void fingers() {
         p.now += 1000;
         p.msg(a, b); p.msg(no, c); p.wait(1000);
         assert(p.turn == 1);
+        // a swipe to the side is one tilt, also when two messages in a row do not say where the finger is
+        Pad s;
+        const P s1 = { 1000, 2000, 0, 1 }, s2 = { 1400, 2000, 0, 0 }, s3 = { 1800, 2000, 0, 0 }, s4 = { 2400, 2000, 0, 0 };
+        s.msg(s1, s2); s.msg(no, no); s.msg(no, no); s.msg(s3, s4); s.wait(1000);
+        assert(s.right == 1 && !s.left && !s.turn && !s.push);
+        for (int i = 0; i < 12; ++i) s.msg(no, no);      // and never for good
+        s.msg(s1, s1);
+        for (int i = 0; i < 8; ++i) s.msg(no, no);
+        assert(!s.t.waiting());
     }
     {   // over the clock's end
         Pad p;
@@ -232,9 +249,11 @@ static void room() {
     static Client c;
     static CarCalls calls;
     static PhoneLink link;
+    static PhoneSource s;
     static TouchPad p;
     assert(calls.attach(c, "build/touch-pad-none-", "build/touch-pad-none", NULL, NULL, NULL));
     assert(link.attach(c, "build", "build/touch-pad-none", "build/touch-pad-none2"));
+    assert(s.attach(c, true));
     assert(p.attach(c, &onStep, &g_turn));
 }
 

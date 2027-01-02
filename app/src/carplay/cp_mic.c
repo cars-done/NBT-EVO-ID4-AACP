@@ -12,8 +12,8 @@
  * hands-free program does it for its own calls only). So the far end would hear itself. While it speaks the microphone is
  * turned down, unless the driver speaks over it (struct echo; NBT_MIC_ECHO=0: off).
  * NBT_CALL_MIC=/output_mono_MIC_Prepro (off by default, since 1.7): for calls, the microphone as the car itself has worked on
- * it. This unit's sound router names it; whether it is open to us, and has the echo taken out, only a car can tell, so the log
- * has its level. NBT_CALL_MIC_RATE, default 16000, one channel. Not to be opened, nothing from it for 2.5 s or silent for 5 s: the way
+ * it. This unit's sound router names it (44100 Hz there); whether it is open to us, and has the echo taken out, only a car can tell, so the log
+ * has its level. NBT_CALL_MIC_RATE, default 44100, one channel. Not to be opened, nothing from it for 2.5 s or silent for 5 s: the way
  * above, within the same call.
  */
 #include <pthread.h>
@@ -35,21 +35,24 @@ static unsigned char g_key[32];
 static int g_rate, g_channels, g_frames, g_codec, g_call;
 
 /* How much of the far end the microphone hears (echo = microphone / far end) is learnt while the far end speaks: quickly
- * down, slowly up, so that the driver's own words count little. The microphone is down to a twelfth while the far end
- * speaks and for 250 ms after it (the way through the car's amplifier and the cabin), and fully open as soon as it is
- * much louder than the learnt echo. Peaks are compared, which fade within a quarter of a second, because the
- * echo comes later than the word itself.
+ * down, slowly up, so that the driver's own words count little. The microphone is down to a fortieth while the far end
+ * speaks and for 350 ms after it (the way through the car's amplifier and the cabin), and fully open as soon as it is
+ * much louder than the learnt echo. Peaks are compared, because the echo comes later than the word itself; the far end's
+ * is kept for PEAK_MS before it fades, or an echo that comes late would look louder than it is. Up to 1.8.3 it was a twelfth,
+ * 250 ms and nothing kept: an owner's calls had an echo (issue 60).
+ * The price: while both speak, more of the driver's words are lost the longer it is held (measured with made-up speech); a longer
+ * hold than this cost more than it held back.
  * Speaking is what stands out of the far end's steady noise (a street, another car): three times its quietest tenth of a
- * second in the last 2.5 to 5 s. Up to 1.7.1 that noise counted as speaking all the time: the driver's words were learnt as
+ * second in the last 5 to 10 s, or somebody who speaks for long without a pause would count as noise himself. Up to 1.7.1 that noise counted as speaking all the time: the driver's words were learnt as
  * its echo, and the microphone went down in the middle of them. */
 struct echo {
     double ratio, gain, near, far;    /* near, far: the peaks */
     long long far_at;
     double smooth, low, low_before;   /* the far end over about a tenth of a second; its lowest in this window and the last */
-    long long window_at;
+    long long window_at, peak_at;     /* peak_at: when far was last that loud */
     unsigned buffers, down;           /* for the log */
 };
-#define ECHO_START {0.5, 1.0, 0, 0, 0, 0, 1e9, 1e9, 0, 0, 0}
+#define ECHO_START {0.5, 1.0, 0, 0, 0, 0, 1e9, 1e9, 0, 0, 0, 0}
 
 static double echo_noise(const struct echo* e)
 {
@@ -58,7 +61,7 @@ static double echo_noise(const struct echo* e)
 
 static double echo_gain(struct echo* e, const short* sm, size_t count, unsigned ch, long long now)
 {
-    enum { FAR_ON = 150, HOLD_MS = 250, NOISE_MS = 2500 };
+    enum { FAR_ON = 150, HOLD_MS = 350, PEAK_MS = 350, NOISE_MS = 5000 };
     const int far = audio_far_level();
     long long sum = 0;
     double near, want = 1.0;
@@ -82,14 +85,18 @@ static double echo_gain(struct echo* e, const short* sm, size_t count, unsigned 
     } else if (e->smooth < e->low)
         e->low = e->smooth;
     e->near = near > e->near * 0.94 ? near : e->near * 0.94;
-    e->far = far > e->far * 0.94 ? far : e->far * 0.94;
+    if (far >= e->far) {
+        e->far = far;
+        e->peak_at = now;
+    } else if (now - e->peak_at > PEAK_MS)
+        e->far = far > e->far * 0.94 ? far : e->far * 0.94;
     if (far >= FAR_ON && far > echo_noise(e) * 3)
         e->far_at = now;
     if (e->far_at && now - e->far_at <= HOLD_MS) {
         const double r = e->near / e->far;
         if (r <= e->ratio * 2)
-            want = 1.0 / 12;
-        e->ratio += (r - e->ratio) * (r < e->ratio ? 0.02 : 0.004);
+            want = 1.0 / 40;
+        e->ratio += (r - e->ratio) * (r < e->ratio ? 0.014 : 0.004);
     }
     e->gain += (want - e->gain) * (want < e->gain ? 0.6 : 0.35);
     ++e->buffers;
@@ -97,10 +104,89 @@ static double echo_gain(struct echo* e, const short* sm, size_t count, unsigned 
     return e->gain;
 }
 
+/* Where an echo comes from, for the log: for each of the car's four channels how loud it is, and how late it follows the far end
+ * best. The far end is noted before its sound goes to the car, so nothing comes at once: the car's own sound on a channel is 50 to 100 ms
+ * late, near 100 % alike and not on the channel next to it; through the air it is later, less alike and on both microphones. Only
+ * channels 0 and 1 go to the iPhone. Loudness is compared buffer by buffer, for delays of up to a second, and only while the far
+ * end speaks or has just spoken: the driver's own words would hide the echo. */
+enum { TRACE_CH = 4, TRACE_LAGS = 96, TRACE_LINES = 12, TRACE_AFTER_MS = 600 };
+struct trace {
+    float far[TRACE_LAGS];
+    unsigned at, n, lines;
+    double near1[TRACE_CH], near2[TRACE_CH], far1[TRACE_LAGS], far2[TRACE_LAGS], both[TRACE_CH][TRACE_LAGS];
+};
+
+static void trace_zero(struct trace* t)
+{
+    const unsigned at = t->at, lines = t->lines;
+    float far[TRACE_LAGS];
+    memcpy(far, t->far, sizeof(far));
+    memset(t, 0, sizeof(*t));
+    memcpy(t->far, far, sizeof(far));
+    t->at = at;
+    t->lines = lines;
+}
+
+static void trace_add(struct trace* t, int far, int spoken, const short* sm, size_t count, unsigned ch)
+{
+    const unsigned n = ch < TRACE_CH ? ch : TRACE_CH;
+    unsigned c, l;
+    size_t f;
+    if (t->lines >= TRACE_LINES || !count)
+        return;
+    t->at = (t->at + 1) % TRACE_LAGS;
+    t->far[t->at] = (float)far;
+    if (!spoken)
+        return;
+    for (l = 0; l < TRACE_LAGS; ++l) {
+        const double v = t->far[(t->at + TRACE_LAGS - l) % TRACE_LAGS];
+        t->far1[l] += v;
+        t->far2[l] += v * v;
+    }
+    for (c = 0; c < n; ++c) {
+        double v = 0;
+        for (f = 0; f < count; ++f)
+            v += abs(sm[f * ch + c]);
+        v /= (double)count;
+        t->near1[c] += v;
+        t->near2[c] += v * v;
+        for (l = 0; l < TRACE_LAGS; ++l)
+            t->both[c][l] += v * t->far[(t->at + TRACE_LAGS - l) % TRACE_LAGS];
+    }
+    ++t->n;
+}
+
+/* r * r with its sign: 1 = the channel does just what the far end did l buffers ago */
+static double trace_fit(const struct trace* t, unsigned c, unsigned l)
+{
+    const double n = t->n, xy = n * t->both[c][l] - t->near1[c] * t->far1[l];
+    const double xx = n * t->near2[c] - t->near1[c] * t->near1[c], yy = n * t->far2[l] - t->far1[l] * t->far1[l];
+    return xx > 1 && yy > 1 && xy > 0 ? xy * xy / (xx * yy) : 0;
+}
+
+static void trace_say(struct trace* t, unsigned ch, double buffer_ms)
+{
+    char line[160] = "";
+    unsigned c, l, at = 0;
+    if (t->n && t->far1[0] / t->n >= 100 && t->lines < TRACE_LINES) {   /* the far end has spoken */
+        for (c = 0; c < ch && c < TRACE_CH; ++c) {
+            unsigned best = 0;
+            for (l = 1; l < TRACE_LAGS; ++l)
+                if (trace_fit(t, c, l) > trace_fit(t, c, best))
+                    best = l;
+            at += (unsigned)snprintf(line + at, sizeof(line) - at, "%s %u: %d, %d ms, %d %%", c ? ";" : "", c, (int)(t->near1[c] / t->n),
+                                     (int)(best * buffer_ms + 0.5), (int)(trace_fit(t, c, best) * 100));
+        }
+        say("mic: the far end %d; channel: its level, how late, how much alike:%s", (int)(t->far1[0] / t->n), line);
+        ++t->lines;
+    }
+    trace_zero(t);
+}
+
 static unsigned car_mic_rate(void)
 {
-    const int r = getenv("NBT_CALL_MIC_RATE") ? atoi(getenv("NBT_CALL_MIC_RATE")) : 16000;
-    return r >= 8000 && r <= 48000 ? (unsigned)r : 16000;
+    const int r = getenv("NBT_CALL_MIC_RATE") ? atoi(getenv("NBT_CALL_MIC_RATE")) : 44100;
+    return r >= 8000 && r <= 48000 ? (unsigned)r : 44100;
 }
 
 static void* mic_thread(void* arg)
@@ -121,6 +207,7 @@ static void* mic_thread(void* arg)
     const int echo_on = g_call && !(getenv("NBT_MIC_ECHO") && !strcmp(getenv("NBT_MIC_ECHO"), "0"));
     struct encoder* enc = g_codec == CODEC_OPUS ? encoder_open(g_rate, g_channels) : 0;
     struct echo echo = ECHO_START;
+    struct trace* trace = echo_on ? (struct trace*)calloc(1, sizeof(struct trace)) : 0;
     unsigned char opus[1500];
     short* pkt = (short*)malloc(per_packet * 2 * (unsigned)g_channels);
     unsigned char* wire = (unsigned char*)malloc(12 + per_packet * 2 * (unsigned)g_channels + sizeof(opus) + 16 + 8);
@@ -183,7 +270,8 @@ static void* mic_thread(void* arg)
             prev = came = reopened = 0;
             opened_at = 0;   /* opened at once, below */
         }
-        if (ms_now() - opened_at > (came ? 1500 : 800) && reopened < 20) {
+        /* after 20 times only every 5 s, but never given up: a call can be long */
+        if (ms_now() - opened_at > (reopened >= 20 ? 5000 : came ? 1500 : 800)) {
             /* the car's phone program had the microphone when this opened it: nothing comes then (2026-12-16); or it took
              * it in the middle, and what is not opened again stays silent to the end of the call */
             if (h) {
@@ -196,7 +284,8 @@ static void* mic_thread(void* arg)
                 r = a.start(h);
             ++reopened;
             opened_at = ms_now();
-            say("mic: nothing came%s: opened again (%d), result %d", came ? " any more" : "", reopened, r);
+            if (reopened <= 20 || reopened % 12 == 0)
+                say("mic: nothing came%s: opened again (%d), result %d", came ? " any more" : "", reopened, r);
             if (r || !h) {
                 if (h)
                     a.close(&h);
@@ -204,8 +293,6 @@ static void* mic_thread(void* arg)
             }
         }
         if (!h) {
-            if (reopened >= 20)
-                break;
             sleep_ms(50);
             continue;
         }
@@ -213,8 +300,10 @@ static void* mic_thread(void* arg)
             sleep_ms(1);
             continue;
         }
-        if (a.buffer(h, &buf, &size) || !buf || !size)
+        if (a.buffer(h, &buf, &size) || !buf || !size) {
+            sleep_ms(2);
             continue;
+        }
         opened_at = ms_now();
         came = 1;
         reopened = 0;
@@ -233,11 +322,16 @@ static void* mic_thread(void* arg)
                 level_sum = level_n = 0;
             }
         } else if (echo_on) {
+            const int far = audio_far_level();
             level = gain * echo_gain(&echo, sm, count, in_ch, ms_now());
+            if (trace)
+                trace_add(trace, far, echo.far_at && ms_now() - echo.far_at <= TRACE_AFTER_MS, sm, count, in_ch);
             if (count && echo.buffers >= 10 * in_rate / count) {
                 say("mic: down %u %% of the last 10 s: the far end %d, its noise %d, echo %.2f", echo.down * 100 / echo.buffers,
                     audio_far_level(), (int)echo_noise(&echo), echo.ratio);
                 echo.buffers = echo.down = 0;
+                if (trace)
+                    trace_say(trace, in_ch, count * 1000.0 / in_rate);
             }
         }
         for (f = 0; f < count; ++f, sm += in_ch) {
@@ -299,6 +393,7 @@ out:
     flag_clear(MIC_FLAG);
     net_close(s);
     encoder_close(enc);
+    free(trace);
     free(pkt);
     free(wire);
     return 0;

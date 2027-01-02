@@ -8,6 +8,7 @@
 #ifndef NBT_PHONE_FRONT_HPP
 #define NBT_PHONE_FRONT_HPP
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 namespace nbt {
@@ -15,7 +16,7 @@ class PhoneFront {
 public:
     enum { kBackMs = 60000, kAskedS = 300 };
     PhoneFront() : lost_(false), lostMs_(0) {}
-    // a session is over; shown: its picture was on screen until then
+    // a session is over; shown: its picture was on screen until then, or would have been but for a camera or the parking view
     void ended(bool shown, uint32_t now) { lost_ = shown; lostMs_ = now; }
     // a session begins. mode: the file's word; first: none before it since the head unit started; asked: see above
     bool begins(const char* mode, bool first, bool asked, uint32_t now) {
@@ -25,6 +26,15 @@ public:
         if (!strcmp(mode, "never")) return false;
         if (!strcmp(mode, "start")) return first;
         return true;
+    }
+    // Open was pressed within kAskedS: the menu's file holds when, in ms since the start
+    static bool askedSince(const char* path, uint32_t now) {
+        FILE* f = fopen(path, "r");
+        if (!f) return false;
+        unsigned at = 0;
+        const bool ok = fscanf(f, "%u", &at) == 1;
+        fclose(f);
+        return ok && now - (uint32_t)at <= (uint32_t)kAskedS * 1000u;
     }
 private:
     bool lost_;

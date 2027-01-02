@@ -134,6 +134,7 @@ $(foreach t,$(TESTS),$(eval $(call TEST_RULES,$(t))))
 
 run-test_rhmiapp_cp4: run-test_rhmiapp_id4   # the same port and files in /tmp
 $(OUT)/test_own_video: CXXFLAGS += -I$(ROOT)/tests/qnx_stub
+$(OUT)/test_usb_accessory: CXXFLAGS += -DNBT_SLOW_RETRY_S=14
 $(OUT)/test_usb_direct_unplug: CXXFLAGS += -I$(ROOT)/tests/qnx_aoap
 
 # For the .tsan one below, which has no such step, and for stub_cryptor.hpp.

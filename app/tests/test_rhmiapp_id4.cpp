@@ -434,6 +434,8 @@ int main() {
     assert(bmw::g_texts[146] == "Car position and speed: On" && act(145) && has("car-position.off") && bmw::g_texts[146] == "Car position and speed: Off" && act(145) && !has("car-position.off") && bmw::g_texts[146] == "Car position and speed: On");
     assert(bmw::g_texts[149] == "Waze street names: On" && act(148) && has("waze-names.off") && bmw::g_texts[149] == "Waze street names: Off" && act(148) && !has("waze-names.off") && bmw::g_texts[149] == "Waze street names: On");
     assert(bmw::g_texts[152] == "Faster start (test): Off" && act(151) && has("start.early") && bmw::g_texts[152] == "Faster start (test): On" && act(151) && !has("start.early") && bmw::g_texts[152] == "Faster start (test): Off");
+    { char full[200]; progPath(full, sizeof full, "day.night"); unlink(full); assert(symlink("/dev/full", full) == 0);   // no room on the disk
+      progPut("day.night", "night"); assert(!has("day.night") && access(full, F_OK) != 0); }
     assert(bmw::g_texts[155] == "Touchpad (test): Off" && act(154) && has("touchpad.on") && bmw::g_texts[155] == "Touchpad (test): On" && act(154) && !has("touchpad.on") && bmw::g_texts[155] == "Touchpad (test): Off");
     // Day / night: by the car's lights once they have said something, else the phone's own; both choices at once
     {

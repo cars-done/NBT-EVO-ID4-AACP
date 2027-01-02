@@ -23,17 +23,25 @@ case "$1:$N" in *-aa:NbtCarPlay4|*-carplay:NbtCarPlay4|*-wifi:NbtCarPlay4) echo 
 D=$P/$N
 FILES="lib$N.so $N.manifest $N.xml ${N}_ALL_Texts.zip ${N}_ALL_Images.zip"
 car() { timeout "${T:-200}" ssh -S "$SOCK" -O proxy -o BatchMode=yes "$HOST" "$1"; }
+# the compared copy $1 takes the place of the old file
+switch() {
+    car "on -f /net/hu-omap mv -f ${D#/net/hu-omap}/$1.new ${D#/net/hu-omap}/$1 && [ ! -f $D/$1.new ]" < /dev/null ||
+        { echo "not switched over: $1. Do not restart the head unit, run this again"; exit 1; }
+    echo "copied and compared: $1"
+}
 case "$1" in
 install)
     src=${2:?the NbtAad4 folder}
     for f in $FILES; do [ -f "$src/$f" ] || { echo "missing: $src/$f"; exit 1; }; done
-    car "[ -d $P ] || { mkdir $P && echo nbt-aad > $P/.installed-by-nbt-aad; }; mkdir -p $D && echo nbt-aad > $D/.installed-by-nbt-aad && rm -f $D/loading $D/loading2 $D/crashed" < /dev/null
+    car "[ -d $P ] || { mkdir $P && echo nbt-aad > $P/.installed-by-nbt-aad; }; mkdir -p $D && echo nbt-aad > $D/.installed-by-nbt-aad && rm -f $D/loading $D/loading2 $D/crashed $D/keyhold-crashed $D/keyhold-try $D/keyhold-try2" < /dev/null
     for f in $FILES; do
         # a new name first: the running iDrive keeps the old library open (Resource busy), the swap still works
         car "cat > $D/$f.new" < "$src/$f"
         car "cat $D/$f.new" < /dev/null | cmp - "$src/$f" || { echo "copy differs: $f"; exit 1; }
-        car "on -f /net/hu-omap mv -f ${D#/net/hu-omap}/$f.new ${D#/net/hu-omap}/$f" < /dev/null && echo "copied and compared: $f"
+        switch $f
     done
+    # the version for the menu's About and the logs, as the installer writes it; an old one would be wrong
+    if [ -f "$src/VERSION" ]; then car "cat > $D/VERSION" < "$src/VERSION"; else car "rm -f $D/VERSION" < /dev/null; fi
     car "on -f /net/hu-omap chmod 755 ${D#/net/hu-omap}/lib$N.so; ls -la $D" < /dev/null
     echo "installed: iDrive shows the row after the next restart of the head unit" ;;
 remove)
@@ -58,7 +66,8 @@ install-aa|install-carplay)
         src=${pair%%:*}; f=${pair##*:}
         car "cat > $D/$f.new" < "$src"
         car "cat $D/$f.new" < /dev/null | cmp - "$src" || { echo "copy differs: $f"; exit 1; }
-        car "on -f /net/hu-omap mv -f ${D#/net/hu-omap}/$f.new ${D#/net/hu-omap}/$f && on -f /net/hu-omap chmod 755 ${D#/net/hu-omap}/$f" < /dev/null && echo "copied and compared: $f"
+        switch $f
+        car "on -f /net/hu-omap chmod 755 ${D#/net/hu-omap}/$f" < /dev/null
     done ;;
 install-wifi)
     bin=${2:?the program}; fw=${3:?the folder with its firmware}
@@ -67,7 +76,7 @@ install-wifi)
         f=wifi/${src##*/}; [ "$src" = "$bin" ] && f=nbt-wifi
         car "cat > $D/$f.new" < "$src"
         car "cat $D/$f.new" < /dev/null | cmp - "$src" || { echo "copy differs: $f"; exit 1; }
-        car "on -f /net/hu-omap mv -f ${D#/net/hu-omap}/$f.new ${D#/net/hu-omap}/$f" < /dev/null && echo "copied and compared: $f"
+        switch $f
     done
     car "on -f /net/hu-omap chmod 755 ${D#/net/hu-omap}/nbt-wifi" < /dev/null
     # up to 1.7 beta these were files of their own; now they are in the one file

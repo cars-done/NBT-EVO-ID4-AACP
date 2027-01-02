@@ -4,6 +4,7 @@
 #include "usb_aoap.hpp"
 #include "usb_direct.hpp"
 #include "nbt_env.hpp"
+#include "aa_step.hpp"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,9 +23,9 @@
 
 namespace nbt {
 
-static const int kMaxSessionsPerNode = 3;     // then the phone has to be replugged (it stays in accessory mode)
+static const double kTellS = 30.0;             // the menu's line for a phone that should be replugged, again after
 static const double kRetryGapS = 3.0;         // after a bridge that failed to start (no session ran)
-// Between sessions on the same accessory connection: aoap::sessionRetryGapS() (5 s, then 10 s).
+// Between sessions on the same accessory connection: aoap::sessionRetryGapS() (5 s, 10 s, then a minute and more).
 // A node can show up in /dev before its driver answers (or another client holds it): retry, without that
 // counting as a session.
 static const int kMaxSwitchTries = 5;         // /dev/android*: open or switch devctl failed
@@ -393,6 +394,8 @@ UsbAccessory::UsbAccessory(ClientConnectedCallback callback, void* user_data, Ow
       is_running_(false),
       session_failed_(false),
       session_stale_(false),
+      session_good_(false),
+      told_s_(0),
       bridge_(NULL),
       not_ours_ticks_(0),
       direct_(NULL),
@@ -432,15 +435,27 @@ void UsbAccessory::noteSessionFailed(bool stale) {
 
 // Runs with no bridge up. The session reports its end after closing its socket, so its bridge may have been reaped a
 // scan earlier; the retry gap keeps the next session from starting before this has run.
+void UsbAccessory::noteSessionGood() {
+    pthread_mutex_lock(&flag_mutex_);
+    session_good_ = true;
+    pthread_mutex_unlock(&flag_mutex_);
+}
 void UsbAccessory::handleFailedSession() {
     pthread_mutex_lock(&flag_mutex_);
     const bool failed = session_failed_;
     const bool stale = session_stale_;
-    session_failed_ = false;
+    const bool good = session_good_;
+    session_failed_ = session_good_ = false;
     pthread_mutex_unlock(&flag_mutex_);
-    if (!failed || !direct_) return;
     AccessoryNode* n = findNode(last_node_);
     if (!n) return;   // unplugged
+    if (good && !n->dead) {
+        const double soon = monoSec() + aoap::sessionRetryGapS(0);
+        n->sessions = n->silent_sessions = 0;
+        if (n->next_try_s > soon) n->next_try_s = soon;
+    }
+    if (!failed || !direct_) return;
+    if (n->sessions > aoap::kQuickTries) return;   // resets did not help it: only asked now and then
     if (stale) {
         resetPhone(n->name, "still in an earlier session");
     } else if (++n->silent_sessions >= kSilentSessionsBeforeReset) {
@@ -564,6 +579,7 @@ void UsbAccessory::watchLoop() {
                 aoap::usbLog("[UsbAccessory] %s%s%s gone (phone unplugged)\n", direct_ ? "" : dev_dir_.c_str(),
                        direct_ ? "" : "/", nodes_[i].name.c_str());
                 nodes_.erase(nodes_.begin() + i);
+                if (told_s_ > 0) { told_s_ = 0; aaStep(""); }
             }
         }
 
@@ -607,20 +623,25 @@ void UsbAccessory::watchLoop() {
             for (size_t i = 0; i < accs.size() && !bridge_; ++i) {
                 AccessoryNode* n = findNode(accs[i]);
                 if (!n) {
-                    AccessoryNode a = { accs[i], 0, 0, 0, 0 };
+                    AccessoryNode a = { accs[i], 0, 0, 0, 0, false };
                     nodes_.push_back(a);
                     n = &nodes_.back();
                 }
-                if (n->sessions >= kMaxSessionsPerNode || n->open_fails >= kMaxOpenFails) continue;
+                if (n->dead || n->open_fails >= kMaxOpenFails || (now < n->next_try_s && n->sessions >= aoap::kQuickTries)) {
+                    if (told_s_ == 0 || now - told_s_ >= kTellS) {   // the menu takes a line for a minute
+                        told_s_ = now;
+                        aaStep("Unplug the phone and plug it in again");
+                    }
+                    continue;
+                }
                 if (now < n->next_try_s) continue;
                 if (direct_ && direct_->takePresentAtStart(accs[i]) &&
                     resetPhone(accs[i], "already in accessory mode when the daemon started")) continue;
                 BridgeResult r = startBridge(accs[i]);   // does not add to nodes_: n stays valid
                 if (r == kBridgeStarted) {
                     n->open_fails = 0;
-                    if (++n->sessions == kMaxSessionsPerNode)
-                        aoap::usbLog("[UsbAccessory] last session attempt on %s: after it, unplug and replug the phone\n",
-                               accs[i].c_str());
+                    ++n->sessions;
+                    told_s_ = 0;             // the session writes its own lines
                 } else if (r == kBridgeOpenFailed) {
                     if (++n->open_fails >= kMaxOpenFails)
                         aoap::usbLog("[UsbAccessory] %s: could not be opened %d times in a row, giving up; unplug and "
@@ -756,7 +777,7 @@ bool UsbAccessory::reapBridge(bool force) {
         if (b->link) direct_leaked_ = true;
         if (b->has_writer) pthread_detach(b->writer);
         AccessoryNode* n = findNode(b->node);
-        if (n) n->sessions = kMaxSessionsPerNode;
+        if (n) n->dead = true;
         bridge_ = NULL;
         not_ours_ticks_ = 0;
         return false;
@@ -773,9 +794,9 @@ bool UsbAccessory::reapBridge(bool force) {
     AccessoryNode* n = findNode(b->node);
     if (n) {
         n->next_try_s = end + aoap::sessionRetryGapS(n->sessions);
-        if (n->sessions < kMaxSessionsPerNode)
-            aoap::usbLog("[UsbAccessory] next session on %s in %.0f s (attempt %d of %d)\n", b->node.c_str(),
-                         aoap::sessionRetryGapS(n->sessions), n->sessions + 1, kMaxSessionsPerNode);
+        aoap::usbLog("[UsbAccessory] next session on %s in %.0f s at most (attempt %d)%s\n", b->node.c_str(),
+                     aoap::sessionRetryGapS(n->sessions), n->sessions + 1,
+                     n->sessions == aoap::kQuickTries ? ": from now on only now and then; unplugging and replugging the phone helps sooner" : "");
     }
     delete b;
     bridge_ = NULL;

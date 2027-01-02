@@ -78,6 +78,7 @@ The scripts for iDrive 4 run on their own. `CPDEPS` is the folder from 3:
 
 ```sh
 bash app/tests/test_id4_aa_sh.sh
+bash app/tests/test_id4_menu_sh.sh
 bash app/tests/test_id4_bt_run.sh
 CPDEPS="$PWD/id4-local/carplay-deps" bash app/tests/test_carplay_host.sh
 ```

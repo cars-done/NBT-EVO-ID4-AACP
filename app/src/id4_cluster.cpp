@@ -1427,8 +1427,12 @@ int nbt::runId4ClusterCommand(int argc, char** argv) {
         !g_most.allowExact(0x52, 0, 0xD10, nbt::most::kOpStatus, 0x0101, 0x0108) ||   // the on-board computer's distance and arrival
         !g_most.allowExact(0x52, 0, 0x467, nbt::most::kOpStatus, 0x0101, 0x0108) ||   // (sendNav52), only to where findKombi() looks
         !g_most.start("NBTAAD_CLUSTER")) return 3;
-    for (int w = 0; w < 50 && g_most.state() != nbt::most::kUp && !g_stop; ++w) usleep(100000);
-    if (g_most.state() != nbt::most::kUp) { printf("[cluster] MOST link not up\n"); return 3; }
+    // started early (start.early) the car may not be ready yet, and nobody starts this program again: it waits
+    for (int w = 0; g_most.state() != nbt::most::kUp && !g_stop; ++w) {
+        if (w == 50) printf("[cluster] MOST link not up yet: waiting\n");
+        usleep(100000);
+    }
+    if (g_stop) return 0;
     printf("[cluster] v2 up, own device 0x%04X\n", g_most.selfAddress());
     findKombi();
     if (sizes) {

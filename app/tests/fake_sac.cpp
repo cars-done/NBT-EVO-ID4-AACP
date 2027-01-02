@@ -115,6 +115,7 @@ extern "C" int sss_write(void*, const char* b, unsigned n) {
             unlink((std::string(getenv("FAKE_LOG")) + ".forgets").c_str());
             reg = false;
             deaf = true;
+            cpServer = cpClient = false;
         }
         if (meth == "BSS_GAP_RegisterEvents") deaf = false;
         const char* ff = getenv("FAKE_FAIL");
@@ -167,13 +168,14 @@ extern "C" int sss_write(void*, const char* b, unsigned n) {
         }
         else if (getenv("FAKE_IPHONE") && meth == "BSS_GAP_SppUuidRegister" && par.find("name='CarPlay") == 0) {
             const bool a = par.find("type=DevA") != std::string::npos, iap = par.find("DEAFDECACAFF") != std::string::npos;
-            const bool taken = (iap && (cpServer || cpClient)) || (!a && *getenv("FAKE_IPHONE") != 'p'), valid = a == (par.find("uuidCon=''") == std::string::npos);
+            const bool taken = (iap && (cpServer || cpClient || file(".cpkeeps"))) || (!a && *getenv("FAKE_IPHONE") != 'p'), valid = a == (par.find("uuidCon=''") == std::string::npos);
             out = taken || !valid ? "error=BSS_GAP_ERROR_DEFAULT" : e;
             if (iap && out == e) (a ? cpClient : cpServer) = true;
             if (cpServer && *getenv("FAKE_IPHONE") == 'p')
                 push("EVNT " + me + " NAME=BSS_GAP_SERVICE_REQUEST name='P' address='02:AB:CD:00:05:A8' service='CarPlayIap2';");
         }
-        else if (getenv("FAKE_IPHONE") && meth == "BSS_GAP_SppUuidDeregister" && par.find("name='CarPlayIap2") == 0) { cpServer = cpClient = false; out = e; }
+        else if (getenv("FAKE_IPHONE") && meth == "BSS_GAP_SppUuidDeregister" && par.find("name='CarPlayIap2") == 0 && file(".cpkeeps")) out = "error=BSS_GAP_ERROR_DEFAULT";
+        else if (getenv("FAKE_IPHONE") && meth == "BSS_GAP_SppUuidDeregister" && par.find("name='CarPlayIap2") == 0) { out = cpServer || cpClient ? e : "error=BSS_GAP_ERROR_DEFAULT"; cpServer = cpClient = false; }
         else if (getenv("FAKE_IPHONE") && meth == "BSS_GAP_ServiceConnect" && par == "device='BtCtrl' instance='IAP1' address='02:AB:CD:00:05:A8' service='IAP'") { bmwIap = true; out = e; }
         else if (getenv("FAKE_IPHONE") && par.find("nbtcp0") != std::string::npos) {
             const char way = *getenv("FAKE_IPHONE");

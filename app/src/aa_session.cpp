@@ -822,8 +822,10 @@ bool AASession::sendAll(const uint8_t* data, size_t length) {
         ssize_t n = send(fd, data + total, length - total, 0);
         if (n < 0 && errno == EINTR) continue;
         if (n <= 0) {
-            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+            if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                silent_end_ = cable_ && decrypted_any_;   // as in silenceEnds(). Before the shutdown, which wakes the reader: any thread sends
                 printf("[AASession] The phone has taken nothing for %u s: treating session as dead.\n", (unsigned)(rxTimeoutMs() / 1000));
+            }
             shutdown(fd, SHUT_RDWR);   // part of a frame may be out: nothing can follow it, and the reader ends the session
             return false;
         }
@@ -1271,6 +1273,7 @@ void AASession::sessionLoop() {
                     // no-data timeout from firing: without this the session would sit here for as long as it streams.
                     // Mid-session it is the same trap: the frames that no longer decrypt keep arriving.
                     if (++undecrypted_ >= kMaxUndecrypted) {
+                        silent_end_ = cable_ && decrypted_any_;   // the phone knows nothing of the end: it goes on with this session
                         if (decrypted_any_)
                             printf("[AASession] %u encrypted frames in a row could not be decrypted: the encrypted stream "
                                    "is broken, ending the session\n", (unsigned)undecrypted_);

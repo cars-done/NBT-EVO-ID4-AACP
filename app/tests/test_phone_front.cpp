@@ -21,6 +21,10 @@ int main() {
     f.ended(true, 0xFFFFFFF0u); assert(f.begins("never", false, false, 100));             // the clock turns over
 
     const char* p = "/tmp/test_phone_front.step";
+    unlink(p); assert(!nbt::PhoneFront::askedSince(p, 5000));                            // the menu's Open
+    { FILE* o = fopen(p, "w"); assert(o); fclose(o); } assert(!nbt::PhoneFront::askedSince(p, 5000));
+    { FILE* o = fopen(p, "w"); assert(o); fprintf(o, "4294967000\n"); fclose(o); }
+    assert(nbt::PhoneFront::askedSince(p, 100) && nbt::PhoneFront::askedSince(p, 299000) && !nbt::PhoneFront::askedSince(p, 300000));
     unlink(p); unsetenv("NBT_STEP_FILE"); nbt::aaStep("x"); assert(access(p, F_OK) != 0);
     setenv("NBT_STEP_FILE", p, 1);
     nbt::aaStep("Android Auto: securing the connection");

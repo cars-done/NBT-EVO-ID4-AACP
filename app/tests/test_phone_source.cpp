@@ -17,6 +17,8 @@ using namespace nbt::most;
 static const uint16_t kMaster = 0x100E, kMe = 0x205D;
 static uint16_t g_handle;
 static size_t g_at;
+static int g_looked;   // how often the car was asked to tell us its table,
+static int g_off;      // and not to any more
 
 static void registry(uint16_t address) {
     std::vector<uint8_t> p;
@@ -32,6 +34,7 @@ static void from03(uint16_t fkt, uint8_t op, const std::vector<uint8_t>& d) {
     const std::vector<uint8_t> f = buildMessage(m);
     fake_dsi::data(kInfoMessage, &f[0], (uint32_t)f.size());
 }
+static void comm(int state) { std::vector<uint8_t> p; putLe32(p, (uint32_t)state); fake_dsi::data(kAttrCommState, &p[0], (uint32_t)p.size()); }
 static void table(const char* hex) {
     std::vector<uint8_t> d(2, 0);
     for (; *hex; hex += 2) { char b[3] = { hex[0], hex[1], 0 }; d.push_back((uint8_t)strtoul(b, NULL, 16)); }
@@ -43,7 +46,7 @@ static std::vector<uint8_t> answer(uint16_t handle, int extra = -1) {
     if (extra >= 0) d.push_back((uint8_t)extra);
     return d;
 }
-// requests since the last call. Each can only be: build the phone's source
+// requests since the last call. Each can only be: build the phone's source, or tell us the table or not any more (counted apart)
 static int asked() {
     int n = 0;
     const std::vector<fake_dsi::Call> c = fake_dsi::snapshot();
@@ -51,7 +54,14 @@ static int asked() {
         if (c[g_at].kind != fake_dsi::Call::kRequest || c[g_at].id != kReqProcessMessage) continue;
         Msg m;
         assert(parseMessage(&c[g_at].payload[4], c[g_at].payload.size() - 4, m));
-        assert(m.dst == kMaster && m.src == kMe && m.fblock == 3 && m.inst == 0 && m.fkt == 0x053 && m.opType == kOpStartResultAck);
+        assert(m.dst == kMaster && m.src == kMe && m.fblock == 3 && m.inst == 0);
+        if (m.fkt == 0x001) {                          // byte for byte what an original NBT takes
+            const uint8_t d[5] = { m.data[0], kMe >> 8, kMe & 0xFF, 0x0C, 0x03 };
+            assert(m.opType == kOpSet && m.data == std::vector<uint8_t>(d, d + 5) && (d[0] == 1 || d[0] == 2));
+            ++(d[0] == 1 ? g_looked : g_off);
+            continue;
+        }
+        assert(m.fkt == 0x053 && m.opType == kOpStartResultAck);
         assert(m.data.size() == 4 && m.data[0] == 0x4B && m.data[2] == 0 && m.data[3] == 0xC7);
         g_handle = (uint16_t)(m.data[0] << 8 | m.data[1]);
         ++n;
@@ -65,6 +75,7 @@ struct Rig {
     Rig(bool ask = true, uint16_t address = kMaster) {
         fake_dsi::reset();
         g_at = 0;
+        g_looked = g_off = 0;
         assert(s.attach(c, ask));
         most_fixture::startClient(c);
         registry(address);
@@ -146,14 +157,58 @@ int main() {
         r.s.playing(3); r.s.playing(2);                // the next time it is tried again
         assert(r.until(61000, 62000) == 1);
     }
-    {   // nothing known of the car's source, or no ConnectionMaster: nothing is asked
+    {   // no answer: three times, and again when the phone plays. Without a source, or a ConnectionMaster, nothing else is asked
         Rig r;
+        assert(r.until(0, 30000) == 0 && g_looked == 3);
+        from03(0x001, kOpError, std::vector<uint8_t>(1, 5));
         r.s.playing(2);
-        assert(r.until(1000, 40000) == 0);
+        assert(r.until(31000, 60000) == 0 && g_looked == 6);
         Rig n(true, 0);
         table("000100");
         n.s.playing(2);
-        assert(n.until(1000, 40000) == 0);
+        assert(n.until(1000, 40000) == 0 && !g_looked);
+        n.s.stop();
+        assert(asked() == 0 && !g_off);
+        Rig f(true, 0x205E);                            // not where a ConnectionMaster was ever seen: nothing leaves
+        f.s.playing(2);
+        assert(f.until(1000, 40000) == 0 && !g_looked);
+    }
+    {   // issue 58, the other way: a cold start with the radio on. Asked at the start, the car names the radio before the phone plays
+        Rig r;
+        assert(r.until(0, 0) == 0 && g_looked == 1);
+        table("000100");
+        assert(r.until(250, 30000) == 0 && g_looked == 1);
+        r.s.playing(2);
+        assert(r.until(30250, 31000) == 0);
+        assert(r.until(31250, 31250) == 1);
+        from03(0x053, kOpResultAck, answer(g_handle));
+        table("00c700");
+        r.s.ended(); r.s.playing(2);
+        assert(r.until(31500, 90000) == 0 && g_looked == 1);
+        Rig q;                                          // the phone plays at once, and the first answer is lost
+        q.s.playing(2);
+        assert(q.until(1000, 3250) == 0 && g_looked == 2);
+        table("000100");
+        assert(q.until(3500, 3500) == 1);
+        q.s.stop();                                     // the end: taken back, and nothing after it
+        assert(asked() == 0 && g_off == 1 && q.until(3750, 30000) == 0 && g_looked == 2);
+    }
+    {   // MOST away and back, or a ConnectionMaster at another address: asked again, and what was known counts no more
+        Rig r;
+        comm(kCommStateOk);
+        assert(r.until(0, 0) == 0 && g_looked == 1);
+        table("000100");
+        comm(1);
+        r.s.playing(2);
+        assert(r.until(250, 5000) == 0 && g_looked == 1);
+        comm(kCommStateOk);
+        assert(r.until(5250, 9000) == 0 && g_looked == 3);      // the radio of before is not taken for the one of now
+        table("00c700");
+        assert(r.until(9250, 60000) == 0 && g_looked == 3);
+        registry(0);                                    // the registry without it for a moment: still on its list
+        assert(r.until(60250, 61000) == 0 && g_looked == 3);
+        registry(kMaster);
+        assert(r.until(61250, 70000) == 0 && g_looked == 3);
     }
     {   // NBT_PLAY_SOURCE=0: only the log, and the client would not even send it
         char path[] = "/tmp/phonesourceXXXXXX";
@@ -177,7 +232,7 @@ int main() {
         unlink(path);
         assert(ours == "[Sound] the car's sources: 0c7 plays\n[Sound] the car's sources: none\n[Sound] the car's sources: 001 plays\n"
                        "[Sound] the car's sources: 001 muted 0b8 plays 0c7 ?\n");
-        assert(n == 0 && !r.c.send(connmaster::connectionRequest(true, kMaster, 0, 0x4B00, 0xC7)));
+        assert(n == 0 && !g_looked && !r.c.send(connmaster::tableNotify(true, kMaster, 0, kMe)) && !r.c.send(connmaster::connectionRequest(true, kMaster, 0, 0x4B00, 0xC7)));
     }
     {   // beside CarPlay's own sound on the same client: each takes only its own answers
         fake_dsi::reset();

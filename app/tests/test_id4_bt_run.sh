@@ -302,4 +302,32 @@ check "not taken back, still there: left as it is" 'grep -q "service=1" "$t/call
 rm "$t/calls.keeps"; until_log "SppUuidDeregister.*ERROR_NONE"; sleep 0.5; check "... and made new later" 'grep -q "service=1" "$t/calls.state"'
 kill -TERM $p; wait $p; rc=$?; check "... and ends with the car as before" '[ $rc = 0 ] && same'
 
+# Android Auto switched off after the car forgot it: announced once to be taken back, not asked about again and again
+rm -f "$t/calls"*; touch "$t/aa-on"
+FAKE_DEAF=99 NBT_SPP_REREG_S=60 NBT_ID4_AA_FLAG=$t/aa-on "$t/app" --id4-bt run > "$t/log" 2>&1 & p=$!
+until_log "Id4Bt. ready"; : > "$t/calls"; touch "$t/calls.forgets"; rm "$t/aa-on"; until_log "switched off: not announced"; sleep 2
+check "forgotten, then switched off: settled at once" '[ "$(grep -c "switched off" "$t/log")" = 1 ] && [ "$(grep -c "SppUuid" "$t/calls")" = 3 ] && grep -q "service=0" "$t/calls.state"'
+touch "$t/aa-on"; until_log "switched on: announced"; check "... and on again" 'grep -q "switched on: announced" "$t/log"'
+touch "$t/calls.keeps" "$t/calls.refuses"; rm "$t/aa-on"; until_log "did NOT take"; sleep 4
+check "a car that refuses it all: asked every 10 s, not each second" '[ "$(grep -c "did NOT take" "$t/log")" = 1 ]'
+rm "$t/calls.keeps" "$t/calls.refuses"; kill -TERM $p; wait $p; rc=$?; check "... and ends with the car as before" '[ $rc = 0 ] && same'
+# the same for CarPlay: the iPhone's link is gone, and the calls do not work until both are announced anew
+rm -f "$t/calls"* "$t/nbtcp0"
+printf '[WiFi]\nSSID=Direct-BMW 12345\nPassphrase=abcdefgh12345678\nSecurityType=WPA2\n' > "$t/nbt-aad-id4-ap.cfg"
+FAKE_IPHONE=i FAKE_NODE=$t/nbtcp0 "$t/cpapp" --id4-bt carplay > "$t/log" 2>&1 & p=$!
+until_log "took our call"; ev=$(grep -c "RegisterEvents" "$t/calls"); touch "$t/calls.forgets"; mv "$t/nbtcp0" "$t/node.was"
+for i in $(seq 450); do [ "$(grep -c "took our call" "$t/log")" = 2 ] && break; sleep 0.1; done
+check "CarPlay forgotten by the car: announced anew after two calls, and the iPhone takes the third" '[ "$(grep -c "took our call" "$t/log")" = 2 ] && [ "$(grep -c "did not work" "$t/log")" = 2 ] && [ "$(grep -c "announced anew (the car had forgotten it)" "$t/log")" = 1 ] && [ "$(grep -c "RegisterEvents" "$t/calls")" -gt $ev ]'; ev=$(grep -c "RegisterEvents" "$t/calls")
+# two starts in a row that come to nothing
+for k in 1 2; do n=$(grep -c "took our call" "$t/log"); sleep 1; touch "$t/nbt-carplay-relink"; for i in $(seq 200); do [ "$(grep -c "took our call" "$t/log")" -gt $n ] && break; sleep 0.1; done; done
+check "CarPlay did not start twice: announced anew once more" '[ "$(grep -c "it did not start twice: CarPlay is announced anew$" "$t/log")" = 1 ] && [ "$(grep -c "RegisterEvents" "$t/calls")" = $ev ] && [ "$(grep -c "took our call" "$t/log")" = 4 ]'
+# the car takes the service neither back nor anew, but still has it: it stays, nothing is registered twice, and it is not asked about every 10 s
+touch "$t/calls.cpkeeps"
+for k in 1 2; do n=$(grep -c "took our call" "$t/log"); sleep 1; touch "$t/nbt-carplay-relink"; for i in $(seq 200); do [ "$(grep -c "took our call" "$t/log")" -gt $n ] && break; sleep 0.1; done; done
+n=$(grep -c "SppUuid" "$t/calls"); sleep 12
+check "CarPlay neither taken back nor anew: left as it is" '[ "$(grep -c "neither back nor anew" "$t/log")" = 1 ] && [ "$(grep -c "RegisterEvents" "$t/calls")" = $ev ] && [ "$(grep -c "took our call" "$t/log")" = 6 ] && [ "$(grep -c "SppUuid" "$t/calls")" = $n ]'
+rm "$t/calls.cpkeeps"
+kill -TERM $p; wait $p; check "... and ends" '[ $? = 0 ] && [ ! -e "$t/nbt-aad-id4-cp.cfg" ]'
+rm -f "$t/calls"* "$t/nbtcp0" "$t/node.was" "$t/nbt-aad-id4-ap.cfg"
+
 [ $fails = 0 ] && echo "test_id4_bt_run: OK" || { echo "test_id4_bt_run: $fails FAILED"; tail -20 "$t/log"; exit 1; }

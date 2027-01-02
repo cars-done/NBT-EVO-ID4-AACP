@@ -3,7 +3,7 @@
 // Host test for src/usb_aoap.hpp (devctl layout, node names, frame lengths) and src/usb_accessory.cpp (watcher +
 // bridge threads). A pty linked as <dir>/oap12 stands in for devc-serusb-aoap: the master side is the phone.
 // g++ -std=gnu++98 -Wall -Wextra -pthread -Iinclude -Isrc -o /tmp/test_usb_accessory
-//     tests/test_usb_accessory.cpp src/usb_accessory.cpp src/usb_direct.cpp && /tmp/test_usb_accessory   (~45 s: real retry gaps)
+//     tests/test_usb_accessory.cpp src/usb_accessory.cpp src/usb_direct.cpp && /tmp/test_usb_accessory   (-DNBT_SLOW_RETRY_S=14; ~2 min: real retry gaps)
 #include "usb_aoap.hpp"
 #include "usb_accessory.hpp"
 #include "nbt_env.hpp"
@@ -95,7 +95,8 @@ static void testStartState() {
     assert(aoap::resetAtStart(aoap::kAccAtConnect) && aoap::resetAtStart(aoap::kAccSoonAfterConnect));
     assert(!aoap::resetAtStart(aoap::kAccSwitchedByUs) && !aoap::resetAtStart(aoap::kAccNew));
     // Gaps between sessions on one plug-in.
-    assert(aoap::sessionRetryGapS(1) == 5.0 && aoap::sessionRetryGapS(2) == 10.0 && aoap::sessionRetryGapS(3) == 20.0);
+    assert(aoap::sessionRetryGapS(1) == 5.0 && aoap::sessionRetryGapS(2) == 10.0 && aoap::sessionRetryGapS(3) == NBT_SLOW_RETRY_S);
+    assert(aoap::sessionRetryGapS(7) == NBT_SLOW_RETRY_S && aoap::sessionRetryGapS(8) == 300.0);
     assert(aoap::sessionRetryGapS(0) == 5.0);
     // Log tag split for usbLog.
     assert(aoap::logTagEnd("[UsbDirect] accessory") == 12);
@@ -375,6 +376,65 @@ static void testOpenRetries() {
     printf("open retries: ok\n");
 }
 
+// Good sessions are no tries: a phone that ends three of them itself is taken again at once. One that fails is only asked now and
+// then after three, and the menu says what helps.
+static void testTries() {
+    const char* dir = "/tmp/nbt_usbacc_tries";
+    const char* step = "/tmp/nbt_usbacc_tries.step";
+    int rc = system("rm -rf /tmp/nbt_usbacc_tries /tmp/nbt_usbacc_tries.step && mkdir -p /tmp/nbt_usbacc_tries");
+    assert(rc == 0);
+    setenv("NBT_STEP_FILE", step, 1);
+    int phone = openPhone("/tmp/nbt_usbacc_tries/oap7");
+    const int base = sessions();
+    UsbAccessory usb(&onConnect, NULL, &owner, NULL, dir);
+    assert(usb.start());
+    for (int i = 1; i <= 4; ++i) {
+        assert(waitSessions(base + i, 9.0));
+        usb.noteSessionGood();
+        endSession();
+    }
+    for (int i = 5; i <= 7; ++i) {       // and three that come to nothing
+        assert(waitSessions(base + i, i == 7 ? 14.0 : 9.0));
+        usb.noteSessionFailed(false);
+        endSession();
+    }
+    sleep(3);
+    char text[100] = "";
+    FILE* f = fopen(step, "r");
+    assert(f && fgets(text, sizeof text, f));
+    fclose(f);
+    assert(strstr(text, "Unplug the phone and plug it in again") && sessions() == base + 7);
+    assert(!waitSessions(base + 8, 7.0) && waitSessions(base + 8, 9.0));   // not soon, but not never
+    usb.noteSessionGood();                 // that one went on for an hour, then the phone stood still: the tries start over
+    usb.noteSessionFailed(true);
+    endSession();
+    assert(waitSessions(base + 9, 9.0));
+    for (int i = 9; i <= 11; ++i) {        // three that come to nothing once more
+        assert(waitSessions(base + i, 14.0));
+        usb.noteSessionFailed(false);
+        endSession();
+    }
+    sleep(3);
+    f = fopen(step, "r");
+    assert(f && fgets(text, sizeof text, f));
+    fclose(f);
+    assert(strstr(text, "Unplug the phone") && sessions() == base + 11);
+    unlink("/tmp/nbt_usbacc_tries/oap7");  // unplugged: the line goes, and plugged in again it is taken at once
+    sleep(2);
+    f = fopen(step, "r");
+    assert(f && fgets(text, sizeof text, f));
+    fclose(f);
+    assert(!strstr(text, "Unplug"));
+    close(phone);
+    phone = openPhone("/tmp/nbt_usbacc_tries/oap7");
+    assert(waitSessions(base + 12, 4.0));
+    usb.stop();
+    endSession();
+    close(phone);
+    unsetenv("NBT_STEP_FILE");
+    printf("tries: ok\n");
+}
+
 static int countLines(const char* path, const char* needle) {
     FILE* f = fopen(path, "r");
     assert(f);
@@ -446,6 +506,7 @@ int main() {
     testStalledWriter();
     testOpenRetries();
     testSwitchRetries();
+    testTries();
     printf("test_usb_accessory: all passed\n");
     return 0;
 }

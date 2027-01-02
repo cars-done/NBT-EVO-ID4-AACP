@@ -947,8 +947,9 @@ static volatile int g_audio_stop;
 static int g_ready;   /* b8 is built; under g_m */
 static double g_duck = 1.0;
 /* iDrive 4: the car turns this input down to 25 of 100 at most, which is still heard. So the music fades out over the car's
- * last FADE_LEVELS above its minimum, to silence at the minimum. Directions, Siri and calls stay as they are. */
-enum { FADE_LEVELS = 16 };
+ * last FADE_LEVELS above its minimum, to silence at the minimum. Directions, Siri and calls stay as they are. Up to 1.8.3 these
+ * were 16 levels: music at a low or middle volume was quieter than over Bluetooth. */
+enum { FADE_LEVELS = 6 };
 static volatile int g_above = FADE_LEVELS;   /* the car's level above its minimum; not known: no fade */
 static double g_fade = 1.0;                  /* main thread */
 

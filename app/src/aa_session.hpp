@@ -196,7 +196,7 @@ private:
     bool ping_answered_;                           // session thread: the phone has answered one in this session
     bool screen_away_;                             // session thread: the phone was told that iDrive has the screen
     bool quiet_told_;                              // session thread: the log has it
-    bool silent_end_;                              // session thread: see outcome()
+    volatile bool silent_end_;                     // whoever finds the phone silent, before it ends the connection: see outcome()
     VideoFocusCallback focus_cb_;
     void* focus_user_data_;
     NavStatusCallback nav_cb_;

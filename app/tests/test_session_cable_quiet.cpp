@@ -135,6 +135,20 @@ static int shown() {
     assert(t > 14.5 && t < 17);
     return 0;
 }
+// It freezes while the Assistant listens: it takes nothing any more, so the microphone's send() finds out first. Its old session is
+// still there, as with the silent ones above.
+static int listening() {
+    Phone p(true, true);
+    assert(p.live(4) == 4);
+    const uint8_t f[8] = { 14, 0x0B, 0, 4, 0x80, 0x05, 0x08, 0x01 };
+    assert(write(p.fd, f, sizeof f) == (ssize_t)sizeof f);
+    assert(p.live(0.5) == 0.5);
+    std::vector<uint8_t> pcm(512);
+    const double t0 = now();
+    while (p.s.isActive() && now() - t0 < 40) { p.s.postMicData(&pcm[0], pcm.size()); usleep(2000); }
+    assert(now() - t0 < 33 && p.s.outcome() == AASession::kStale);
+    return 0;
+}
 // Without a cable nothing is new: 5 s, no pings of ours, also behind iDrive's screen.
 static int wireless() {
     Phone p(false, true);
@@ -149,7 +163,7 @@ int main() {
     signal(SIGPIPE, SIG_IGN);
     unsetenv("NBT_RX_TIMEOUT_S");
     static const struct { const char* name; int (*run)(); } kCases[] = {
-        { "answering", answering }, { "dies", dies }, { "mute", mute }, { "back", back }, { "leaves", leaves }, { "shown", shown }, { "wireless", wireless } };
+        { "answering", answering }, { "dies", dies }, { "mute", mute }, { "back", back }, { "leaves", leaves }, { "shown", shown }, { "listening", listening }, { "wireless", wireless } };
     enum { kN = sizeof kCases / sizeof kCases[0] };
     pid_t pid[kN];
     for (int i = 0; i < kN; ++i) {

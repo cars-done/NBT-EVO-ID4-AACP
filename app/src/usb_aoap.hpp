@@ -130,8 +130,14 @@ inline bool resetAtStart(StartState s) { return s == kAccAtConnect || s == kAccS
 // Gap before the next session on the same plug-in, after `started` sessions. A phone needs a few seconds to give up
 // on a failed session (its own start-up timeout is 5 s); a retry 3 s later met a phone still tearing down
 // ("No USB state changes occurred within 2000ms", 2026-11-17).
+// After kQuickTries that came to nothing a phone is only asked now and then: it may be ready later (unlocked, set up), and
+// most of the time a phone without a cable can connect.
+#ifndef NBT_SLOW_RETRY_S
+#define NBT_SLOW_RETRY_S 60   // a host test has less time
+#endif
+enum { kQuickTries = 3 };
 inline double sessionRetryGapS(int started) {
-    return started <= 1 ? 5.0 : started == 2 ? 10.0 : 20.0;
+    return started <= 1 ? 5.0 : started == 2 ? 10.0 : started < 8 ? (double)NBT_SLOW_RETRY_S : 300.0;
 }
 
 // Length of a leading "[Tag] " in a log format, 0 if there is none.

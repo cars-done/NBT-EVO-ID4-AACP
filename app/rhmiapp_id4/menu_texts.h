@@ -34,6 +34,7 @@
 {132, "Android Auto: setting up"},
 {133, "Waiting for the Wi-Fi adapter"},
 {134, "No reboot now: try again later"},
+{135, "Unplug the phone and plug it in again"},
 {200, "Directions in cluster: Off"},
 {201, "Directions in cluster: Automatic"},
 {202, "Directions in cluster: 6WA"},

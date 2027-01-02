@@ -59,7 +59,7 @@ iDrive menu: NbtAad4, NbtCarPlay4 --> aa.sh starts and stops the programs
   (`kLayouts` in `rhmiapp_id4/idrive_key_hold.hpp`). Known: `3D1507-490-1508J` (`NBTevo_D15252I`) and `3D1511-501-1533C`, which is the same
   file in `NBTevo_E16382A` and `NBTevo_E17235A`; "Save logs" of an `NBTevo_E16202A` shows the same version and the same places. Since 1.8 also `3D1503-490-1440H` (`NBTevo_C14484J`), from "Save logs" alone; it works in an F22. 1.8.3 adds `3D1511-501-1533B` (`NBTevo_E15413A`), also from "Save logs" alone, not in a car yet. Without them iDrive's menu moves behind the phone's picture.
 - `nbt-aad` has to renew it: after 1.5 s without a sign of it, iDrive has the controller back. If iDrive goes down twice within 20 s, the file
-  `keyhold-crashed` turns it off for good. The file `no-key-hold` does that by hand.
+  `keyhold-crashed` turns it off until the next install, which gives it a new try. The file `no-key-hold` turns it off by hand, for good.
 - Another iDrive version has these places elsewhere. `nbt-aad-id4 --idrive-places` (`aa.sh idrive-places`, asked for by "Save logs") looks for them in iDrive's program file
   (`src/idrive_places.hpp`): it compares checksums of the instructions without their addresses. It only reads the file and prints addresses and checksums.
 - MENU once is the phone's start screen, twice within 700 ms iDrive's menu. `nbt-aad` and the hold work that out each for themselves, with the
@@ -104,7 +104,7 @@ iDrive menu: NbtAad4, NbtCarPlay4 --> aa.sh starts and stops the programs
   car calls the iPhone.
 - Withdraw a service **before** disconnecting its phone. The other way round the phone is back at once.
 - After a link that ended, the car can refuse the same Android phone for about half a minute (`NBTevo_E16382A`; the reason is not known). `src/id4_bt.cpp` closes the ended link
-  with `BSS_USPP_Disconnect`, and after the first refusal withdraws and announces the service once. Whether that ends the refusals is not seen in a car yet **(open)**.
+  with `BSS_USPP_Disconnect`, and after the first refusal withdraws and announces the service once. CarPlay's are announced again after the 2nd and every 4th refused call, and after two starts that came to nothing. Whether that ends the refusals is not seen in a car yet **(open)**.
 - An iPhone has one iAP2 link, and BMW's music program takes it right after pairing. To get it: `BSS_GAP_ServiceDisconnect` for `BtCtrl` / `IAP1`,
   then `BSS_USPP_Connect`.
 - The car's own hotspot settings are saved before ours are set, and put back on Stop (`src/id4_bt.cpp`). A name or password with an apostrophe cannot be put back by that way, so then nothing is changed and the start fails.
@@ -126,9 +126,10 @@ iDrive menu: NbtAad4, NbtCarPlay4 --> aa.sh starts and stops the programs
   sends sound, microphone and clock over port 53 there. The sound goes to `input_stereo_3`, with connection `b8` of BMW's ConnectionMaster (MOST function
   block 03, build 0x053, remove 0x054).
 - **Android Auto's sound** is the car's own Bluetooth source, `c7` in the original NBT. When the phone starts to play and the car has been on another source for a second, `src/phone_source.hpp` asks the same block once to build `c7` (again
-  if refused, three times in all), not in a call and not when the driver chooses a source meanwhile. Nothing is removed. Each change of the car's sources is a line "[Sound]" in `nbt-aad.log`. `NBT_PLAY_SOURCE=0` in the file `settings`: only the line **(in a car: open)**.
-- The car turns `b8` down to 25 of 100 at most, and that is still heard. So `nbt-carplay` fades the music out over the car's last 16 steps above it (25 to 41): silence
-  at 25, as before from 41 on. Directions, Siri and calls are left as they are **(how it feels in a car: open)**.
+  if refused, three times in all), not in a call and not when the driver chooses a source meanwhile. Nothing is removed. Each change of the car's sources is a line "[Sound]" in `nbt-aad.log`. The car sends its table of sources (C03) only when it changes, so after a cold
+  start with the radio on nothing came. Since the version after 1.8.3 `nbt-aad` puts itself on the block's list for this one property (03/00, 0x001 Set: 01, our address, 0C 03): the answer is the table as it is, then one with each change. Three times at most without an answer, again when MOST was away, and taken back at the end (02). A plain Get is refused by the original NBT. `NBT_PLAY_SOURCE=0` in the file `settings`: only the line, nothing is asked. After RADIO it works in an F30 with 1.8.3; the list works in an original NBT, in an iDrive 4 **(in a car: open)**.
+- The car turns `b8` down to 25 of 100 at most, and that is still heard. So `nbt-carplay` fades the music out over the car's last 6 steps above it (25 to 31; up to 1.8.3 16 steps, and music at a low volume was too quiet): silence
+  at 25, full loudness from 31 on. Directions, Siri and calls are left as they are **(how it feels in a car: open)**.
 - During such a session the car's own hands-free and music links to the iPhone are closed, and asked for again afterwards. They come back within seconds, so they are
   looked for five times a second and closed again: with the music link there for some seconds, the iPhone moves its music to it. What makes them come back is not
   known **(open)**.
@@ -139,8 +140,10 @@ iDrive menu: NbtAad4, NbtCarPlay4 --> aa.sh starts and stops the programs
 - After three refusals of the sound in a row, the next session leaves sound and calls on Bluetooth.
 - The microphone has no echo canceller of the car's in its way, so it is turned down while the other person speaks. Speaking is what stands out of the other side's
   steady noise. Up to 1.7.1 that noise counted too, and chopped the driver's words: seen on a PC with made-up levels, in a car **(open)**. The log line
-  `mic: down ... % of the last 10 s` tells how much. The sound router's setup names an
-  `output_mono_MIC_Prepro`, a microphone the car has worked on. `NBT_CALL_MIC` tries it for calls; whether programs like ours may open it, and what it brings, is
+  `mic: down ... % of the last 10 s` tells how much. Since the version after 1.8.3 it goes down to a fortieth, until 350 ms after the other side's last word, and the other side's peak is kept for 350 ms: on a PC
+  about 90 % of an echo is then held back also when it comes 300 ms late **(in a car: open)**. While both speak at once, part of the driver's words is lost, as before, and now they are fainter. The line `mic: the far end ...; channel: its level, how late, how much alike` gives those three for each of the microphone's four channels. It counts only
+  while the other side speaks or has just spoken. The car's own sound on a channel is 50 to 100 ms late, near 100 % alike and not on the channel next to it; an echo through the air is later, less alike and on both microphones. Only channels 0 and 1 go to the iPhone. The sound router's setup names an
+  `output_mono_MIC_Prepro`, a microphone the car has worked on (44100 Hz). `NBT_CALL_MIC` tries it for calls; whether programs like ours may open it, and what it brings, is
   not known **(open)**. If it brings nothing, the usual microphone is taken within the same call. The log line `mic: ... level` tells.
 
 ## The iPhone in the car's Bluetooth settings
@@ -188,7 +191,7 @@ with iDrive 4's own program and are the same. **Not seen in an iDrive 4 car yet 
 - `src/car/car_calls.hpp`: the list and the call, sent to the cluster as iDrive does it (MOST function block CA, C01 to C03).
 - `src/car/phone_show.hpp`: the car's hands-free link to the iPhone is closed then, and iDrive would say that no phone is there. It is told what it hears
   with a phone connected (blocks 50 and 54). When a phone really connects, or CarPlay is over and none comes, it has the truth again.
-- `allowExact()` in `src/most/client.*` lists the only functions `nbt-aad` may send for this, for the ticks above, and for the arrival time in the cluster (`src/id4_cluster.cpp`), and for the controller's touchpad (`src/car/touch_pad.hpp`).
+- `allowExact()` in `src/most/client.*` lists the only functions `nbt-aad` may send for this, for the ticks above, and for the arrival time in the cluster (`src/id4_cluster.cpp`), for the controller's touchpad (`src/car/touch_pad.hpp`), and for being told the car's table of sources (`src/phone_source.hpp`).
 - Names and numbers are in RAM only, readable by root, gone with the session, and never in a log.
 
 ## Cameras

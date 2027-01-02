@@ -277,8 +277,7 @@ static bool phoneToFront() {
     char w[16];
     menuChoice("phone.front", w, sizeof w);
     const bool first = access(kFrontSeen, F_OK) != 0;
-    struct stat st;
-    const bool asked = stat(kOpenAsked, &st) == 0 && time(NULL) - st.st_mtime <= nbt::PhoneFront::kAskedS;
+    const bool asked = nbt::PhoneFront::askedSince(kOpenAsked, monoMs());
     unlink(kOpenAsked);
     if (first) { const int fd = open(kFrontSeen, O_WRONLY | O_CREAT, 0644); if (fd >= 0) close(fd); }
     const bool front = g_phoneFront.begins(w, first, asked, monoMs());
@@ -733,12 +732,16 @@ static bool screenPicture(uint8_t* y, uint8_t* uv, int w, int h, void*) { return
 static double g_sessionStartS = 0;   // upSec() of the last session's start
 static int g_shortSessions = 0;      // sessions in a row that ended within kShortSessionS of connecting
 static const double kShortSessionS = 15.0;
+static const double kGoodSessionS = 60.0;    // by cable: the phone may end it and begin the next one as often as it likes
 
 static void onSessionEnded(void* user_data) {
     nbt::UsbAccessory* usb = g_usb;
     const nbt::AASession::Outcome outcome = g_session.outcome();
-    if (usb && g_owner.get() == nbt::kTransportUsb && outcome != nbt::AASession::kEstablished)
-        usb->noteSessionFailed(outcome == nbt::AASession::kStale);
+    if (usb && g_owner.get() == nbt::kTransportUsb) {
+        // both, for a long one that ended with a phone standing still: it needs its USB reset, however many tries came before
+        if (outcome != nbt::AASession::kNoAnswer && g_sessionStartS > 0 && upSec() - g_sessionStartS >= kGoodSessionS) usb->noteSessionGood();
+        if (outcome != nbt::AASession::kEstablished) usb->noteSessionFailed(outcome == nbt::AASession::kStale);
+    }
     g_screenNav.stop();
     g_sessionActive = false;
     nbt::aaStep("");
@@ -1429,7 +1432,7 @@ int main(int argc, char* argv[]) {
         const bool external = g_session.external() != NULL;   // before act: one that ends in between must not look like a new one
         bool act = g_session.isEstablished();   // a connection alone, before its handshake, changes nothing on the screen
         if (act && was_active && external != was_external) {   // the other phone's session began before this loop saw the first one's end
-            g_phoneFront.ended(overlay_on, monoMs());
+            g_phoneFront.ended(!g_userExit, monoMs());   // also while a camera or the parking view has the screen
             video.setVisible(false);
             g_volumeOsd.setShown(false);
             overlay_on = false;
@@ -1465,7 +1468,7 @@ int main(int argc, char* argv[]) {
         checkRamLogCap();
         if (g_logFile && (++log_sync_ticks % 8) == 0) { fflush(stdout); fsync(fileno(stdout)); }
         if (act && !was_active) g_userExit = g_carExit = phoneToFront() ? 0 : 1;   // a new session: Android Auto, unless the driver chose otherwise
-        else if (!act && was_active) g_phoneFront.ended(overlay_on, monoMs());
+        else if (!act && was_active) g_phoneFront.ended(!g_userExit, monoMs());
         if (g_backState == 1 && (uint32_t)(monoMs() - g_backDownMs) >= backHoldMs()) {
             g_backState = 2;
             g_userExit = 1;
@@ -1679,6 +1682,7 @@ int main(int argc, char* argv[]) {
     printf("[Main] [%9.3f] Shutdown requested, stopping subsystems...\n", t0);
     video.setVisible(false);   // give iDrive back first: any of the stop() calls below may block
     g_carSound.release();      // and the car's own sound
+    g_phoneSource.stop();      // the car need not tell us its sources any more
     g_carCalls.stop();         // the cluster's list closed, iDrive has the truth about its phone
     g_phoneLink.stop();        // the iPhone's ticks in the car's Bluetooth settings are given back
     keysBackMay(false);

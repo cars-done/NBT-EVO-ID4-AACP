@@ -463,7 +463,8 @@ def install(unit, report, package, accept_software=lambda version: False, accept
         if WIFI[0] in names:                # only now: until here the old nbt-wifi may still have needed them
             unit.remove(*('%s/NbtAad4/wifi/%s' % (PLUGINS, name) for name in OLD_FIRMWARE))
         # an entry that once failed to start has switched itself off with these files. Now it gets a new try
-        unit.remove(*('%s/%s/%s' % (PLUGINS, folder, name) for folder in FOLDERS for name in ('loading', 'crashed')))
+        unit.remove(*('%s/%s/%s' % (PLUGINS, folder, name) for folder in FOLDERS
+                      for name in ('loading', 'crashed', 'keyhold-crashed', 'keyhold-try', 'keyhold-try2')))
         unit.write(PLUGINS + '/NbtAad4/VERSION', (version + '\n').encode())
     except Problem as problem:
         raise Problem('All files are in place, but the last step did not finish. Connect again and press Install once more.\n(%s)' % problem) from problem
@@ -557,8 +558,8 @@ def without_private(data):
 
 # The choices of the menu and of the installer: each is a small file, and most are only there when it is not as at first. By name, so that no
 # password can come along: ap.key, ap.bak and wifi.psk are in the same folder. `settings` is a file an owner can write himself.
-CHOICE = re.compile(r'connection|autostart|settings|no-wifi-files|logs\.off|day\.night|car\.brand|picture\.size|driver\.right|voice-button\.car|phone\.front|cluster\.(type|auto|noeta)|'
-                    r'[a-z]+(-[a-z]+)+\.(on|off)|hold\.off')
+CHOICE = re.compile(r'connection|autostart|settings|no-wifi-files|logs\.off|day\.night|car\.brand|picture\.size|driver\.right|voice-button\.car|phone\.front|cluster\.(type|auto|noeta|third)|'
+                    r'[a-z]+(-[a-z]+)+\.(on|off)|hold\.off|touchpad\.on|start\.early|sound-bluetooth|keys-idrive|no-key-hold|keyhold-crashed')
 
 
 def choices(unit):

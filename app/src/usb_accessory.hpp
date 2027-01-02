@@ -41,6 +41,8 @@ public:
     // not decrypt, so it is still in an earlier session; else it stayed silent, which a phone that is still starting
     // Android Auto does too. The phone is reset (NBT_USB_DIRECT; through /dev/oap* it can only be tried again).
     void noteSessionFailed(bool stale);
+    // Any thread: a USB session that was a good one has ended. The tries on this plug-in start over.
+    void noteSessionGood();
 
 private:
     struct SwitchNode {         // a /dev/android* node
@@ -53,10 +55,11 @@ private:
     };
     struct AccessoryNode {      // a /dev/oap* node
         std::string name;
-        int sessions;           // sessions actually started on this plug-in
+        int sessions;           // sessions started on this plug-in since the last good one
         int open_fails;         // in a row
         double next_try_s;
         int silent_sessions;    // sessions the phone did not answer, on this plug-in
+        bool dead;              // an abandoned bridge still has it: not before the phone is replugged
     };
     enum TriggerResult { kTriggerSwitched, kTriggerOtherClient, kTriggerFailed };
     enum BridgeResult { kBridgeStarted, kBridgeOpenFailed, kBridgeFailed, kBridgeLeaked };
@@ -79,11 +82,13 @@ private:
     OwnerCallback owner_;
     void* owner_data_;
 
-    pthread_mutex_t flag_mutex_;   // guards is_running_, session_failed_, session_stale_
+    pthread_mutex_t flag_mutex_;   // guards is_running_, session_failed_, session_stale_, session_good_
     pthread_t watch_thread_;
     bool is_running_;
     bool session_failed_;          // noteSessionFailed(): for the watch thread
     bool session_stale_;
+    bool session_good_;            // noteSessionGood()
+    double told_s_;                // watch thread: when the menu was told to have the phone replugged, 0 = not
 
     // Owned by the watch thread (stop() takes them over after joining it).
     UsbBridge* bridge_;            // NULL while no bridge runs

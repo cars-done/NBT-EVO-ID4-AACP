@@ -591,6 +591,7 @@ int run(GcfClient& g, int channel) {
     int round = 0;
     double next = up() + base, grace = 0;   // grace: the link's node needs a moment to appear
     double retry = 0;                       // the next try to announce it after it was switched on or refused
+    double offAgain = 0;                    // the next try to take it back after Android Auto was switched off
     // After a link that ended, a car (NBTevo_E16382A, 2026-12-30) refused the same phone five times, for 31 s. Why is not
     // known. So the ended link is closed on our side too, and the first refusal after it makes the service new, once:
     // more often would only take it away under a phone that asks every 5 s.
@@ -609,13 +610,16 @@ int run(GcfClient& g, int channel) {
         }
         if (!events && up() >= retry && !(events = registerService(g))) { retry = up() + 10; continue; }
         if (registered && !aaWanted()) {
+            if (up() < offAgain) continue;
             dropLink(g, linked, handle);
             lateFor.clear();
-            registered = !withdraw(g);
+            // a car that has forgotten it refuses this too (see anew()): then it is announced once, to be taken back
+            registered = !withdraw(g) && !(id4BtOk(ask(g, "BSS_GAP_SppUuidRegister", serviceRecord(), 20)) && withdraw(g));
             printf("[Id4Bt] [%9.3f] Android Auto switched off: %s\n", up(), registered ? "the car did NOT take the service back" : "not announced any more");
-            if (registered) { next = up() + 10; usleep(500000); }
+            if (registered) next = offAgain = up() + 10;
             continue;
         }
+        offAgain = 0;
         if (!registered && aaWanted() && up() >= retry) {
             registered = announce(g);
             printf("[Id4Bt] [%9.3f] Android Auto switched on: %s\n", up(), registered ? "announced" : "the car refused it, again in 10 s");
@@ -777,17 +781,34 @@ bool registerOne(GcfClient& g, const char* name, const std::string& rest) {
     return id4BtOk(ask(g, "BSS_GAP_SppUuidRegister", p, 20));
 }
 
-bool registerCarplay(GcfClient& g) {
-    const char* s = getenv("NBT_ID4_CP_SERVER");
-    const bool server = s && *s == '1';
-    const bool served = registerOne(g, kCpService, std::string("uuidReg='") + kCpUuid + "' uuidCon='" +
-                                                       (server ? "' type=DevB" : std::string(kIphoneIap) + "' type=DevA"));
+bool cpServer() { const char* s = getenv("NBT_ID4_CP_SERVER"); return s && *s == '1'; }
+std::string cpRecord() {
+    return std::string("uuidReg='") + kCpUuid + "' uuidCon='" + (cpServer() ? "' type=DevB" : std::string(kIphoneIap) + "' type=DevA");
+}
+bool registerCarplay(GcfClient& g, bool served = false) {   // served: the service is announced already, only the mark is missing
+    const bool server = cpServer();
+    if (!served) served = registerOne(g, kCpService, cpRecord());
     // nothing is ever called for the mark: the second number only has to be there
     const bool marked = !server && registerOne(g, kCpMark, std::string("uuidReg='") + kCpMarkUuid +
                                                                "' uuidCon='EC884348-CD41-40A2-9727-575D50BF1FD4' type=DevA");
     printf("[Id4Cp] %s: iAP2 service %s, CarPlay mark %s\n", served ? "ready" : "NOT ready", served ? "announced" : "REFUSED by the car",
            marked ? "announced" : server ? "left out" : "REFUSED by the car");
     return served;
+}
+
+// The car may have forgotten these two as well (see anew()): then it does not take back what it does not have, takes it
+// anew, and the events are asked for again. What is still there is taken back and announced again; what it neither takes back nor anew is
+// still there too, and stays. True: it is announced.
+bool renewCarplay(GcfClient& g, const char* why, bool served) {
+    const bool there = id4BtOk(ask(g, "BSS_GAP_SppUuidDeregister", std::string("name='") + kCpService + "'", 20));
+    if (g_stop) return served;
+    if (!there && !id4BtOk(ask(g, "BSS_GAP_SppUuidRegister", std::string("name='") + kCpService + "' " + cpRecord(), 20))) {
+        printf("[Id4Cp] [%9.3f] %s: the car takes CarPlay's service neither back nor anew, it stays as it is\n", up(), why);
+        return served;
+    }
+    printf("[Id4Cp] [%9.3f] %s: CarPlay is announced anew%s\n", up(), why, there ? "" : " (the car had forgotten it)");
+    if (!there) registerService(g);
+    return registerCarplay(g, !there);
 }
 
 // `services` = the car's list for this phone, fresh. Called at once after BMW's link is closed, before BMW takes it again.
@@ -996,8 +1017,9 @@ int runCarplay(GcfClient& g) {
     double again = up() + 10;
 
     std::string handle, phone, lastList;
+    bool noneSaid = false;
     bool linked = false, seen = false;
-    int refused = 0;
+    int refused = 0, restarts = 0;           // calls that did not work, and starts of CarPlay, since the last one that did
     double next = up() + 4, grace = 0, since = 0, handedAt = 0, hold = 0;
     int bmwTries = 0;
     PhoneSound sound;
@@ -1022,7 +1044,7 @@ int runCarplay(GcfClient& g) {
         sound.pass(g, own, phone, linked);
         away.known(phone);
         away.pass(g, session == 1, !phone.empty());
-        if (session == 1) { if (since == 0) since = up(); }
+        if (session == 1) { if (since == 0) since = up(); restarts = 0; }
         else {
             if (since > 0 && handedAt > 0 && hold == 0 && up() < handedAt + kTooSoonS) {
                 hold = kHoldS;
@@ -1057,6 +1079,7 @@ int runCarplay(GcfClient& g) {
             printf("[Id4Cp] [%9.3f] CarPlay starts again: the iPhone's link %s\n", up(), ok ? "closed" : "could NOT be closed");
             linked = seen = false;
             handle.clear();
+            if (++restarts % 2 == 0) { served = renewCarplay(g, "it did not start twice", served); again = up() + 10; }
             next = up() + 3;
         }
         if (linked) {
@@ -1089,9 +1112,11 @@ int runCarplay(GcfClient& g) {
         next = up() + (refused < 4 ? 5 : 30);
         const std::string devs = g.call("BSS_GAP_DeviceListGet", "", 10);
         const std::vector<std::string> on = id4Connected(devs);
+        bool none = true;
         for (size_t i = 0; i < on.size() && !linked && !g_stop; ++i) {
             const std::string list = g.call("BSS_GAP_ServiceListGet", "address='" + on[i] + "'", 10);
             if (!id4IsIphone(list)) continue;
+            none = false;
             if (list != lastList) { lastList = list; printf("[Id4Cp] an iPhone is connected: %s\n", list.c_str()); }
             unlink(kRelink);
             const std::string r = callPhone(g, on[i], list);
@@ -1103,8 +1128,12 @@ int runCarplay(GcfClient& g) {
             } else {
                 ++refused;
                 printf("[Id4Cp] [%9.3f] calling the iPhone did not work, try %d\n", up(), refused);
+                if (refused == 2 || refused % 4 == 0) { served = renewCarplay(g, "the calls do not work", served); again = up() + 10; }
             }
         }
+        if (none && !noneSaid && !g_stop)
+            printf("[Id4Cp] [%9.3f] no iPhone is connected to the car's Bluetooth (%u other device(s)): nobody to call\n", up(), (unsigned)on.size());
+        noneSaid = none;
     }
     if (linked && !handle.empty()) g.call("BSS_USPP_Disconnect", "handle=" + handle, 10);
     if (sound.off()) sound.reopen(g);

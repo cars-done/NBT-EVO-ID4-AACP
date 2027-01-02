@@ -24,10 +24,23 @@ Not released yet. Tested on a PC, not in a car yet.
 
 - The touchpad on top of the controller works the phone: a swipe up or down is a turn of the controller, a swipe to the left or right is a tilt, and a double tap is a push. In Android Auto and CarPlay, for cars whose controller has
   a touchpad. Off at first: Settings > "Touchpad (test)" in both menus, at once, without Restart. Wish of several owners ([issue 32](../../issues/32))
+- Android Auto that starts while the radio plays, after the car was parked for a while: only the radio was heard ([issue 58](../../issues/58)). The car had not yet told our program what it plays. Now our program asks the car,
+  at each start, to tell it what plays and every change of it, and takes that back when it ends. `NBT_PLAY_SOURCE=0` switches this off too
+- CarPlay calls: the other person should hear less of an echo ([issue 60](../../issues/60)). The microphone goes further down while the other person speaks, and stays down a little longer. If both speak at once, some of your words can be lost. "Save logs" now shows which of the car's
+  microphone channels brings the echo, and how late. If the microphone is not free during a call, it is tried on until the call ends
+- CarPlay's music at a low or middle volume was quieter than over Bluetooth. Now it only fades out just above the car's lowest volume
+- Android Auto by cable: after three starts that came to nothing the phone had to be unplugged. Now it is asked again from time to time, and the menu says that unplugging helps. A phone that stands still while Google Assistant listens, or after many
+  broken messages, is now noticed as it is at other times, and the connection is built up again
+- CarPlay without a cable: the log now says when no iPhone is connected to the car's Bluetooth. Then CarPlay cannot start, and the menu stays at "Waiting for the iPhone"
+- CarPlay without a cable: if the car has forgotten our service, or CarPlay did not start twice, it is announced again. Before, that was done only for Android Auto
+- "Phone to front": a connection that broke while a camera or the parking view was on the screen counts too, and the phone comes back to the front. Pressing Open before the phone is there works also if the car sets its clock meanwhile
+- Cluster: with the faster start its program could end when the car was not ready yet, and there were no arrows until Restart. Now it waits
+- "Save logs" also lists the newer settings. If the disk is full, a setting that cannot be saved goes back to its first value. Installing again gives the hold of the controller a new try, if it had switched itself off
+- For an update by hand: `menu.sh` stops with a message if a file could not be replaced, and brings the version number with it, if the new files have one
 
 ## 1.8.3 beta
 
-Runs in a 435d F32 ([report](../../discussions/35)) and a 340i F30 ([report](../../discussions/51)), both with Android Auto without a cable and the faster start. The correction for the radio works only partly, see below. The other points have no report yet.
+Runs in a 435d F32 ([report](../../discussions/35)) and a 340i F30 ([report](../../discussions/51)), both with Android Auto without a cable and the faster start, in an F20 with a manual gearbox and CarPlay, where the picture now comes back after R ([issue 60](../../issues/60)), and in a 2015 F34 with both by cable ([report](../../discussions/75)). The correction for the radio works only partly, see below. The other points have no report yet.
 
 - Settings: "Faster start (test): On / Off" in both menus, for the faster "Start with the car" of 1.8.2. Before, it needed a file over SSH. Off at first. It counts for both entries, from the next start of the car ([how](INSTALL.md#early-start)). Idea of ascapemusic ([discussion 35](../../discussions/35))
 - CarPlay's directions in the cluster and head-up display, three small faults ([issue 69](../../issues/69)). If the end of a route could not be written, the old turn could stay for up to 2 minutes: now it is tried again after
@@ -37,7 +50,7 @@ Runs in a 435d F32 ([report](../../discussions/35)) and a 340i F30 ([report](../
   ([discussion 35](../../discussions/35), [pull request 73](../../pull/73)). Sometimes the phone also does not ask although the service is there: cause not known yet
 - Android Auto: after RADIO the radio kept playing when Android Auto was back, although the phone played again ([issue 58](../../issues/58)). Now, when the phone starts to play while the car plays something else, our program asks the
   car once for the phone's sound. It does not in a call, or when you choose another source yourself. To switch it off: `NBT_PLAY_SOURCE=0` in the file `settings`. "Save logs" shows which sources the car plays.
-  In a 340i F30 the phone's sound comes back after RADIO once play is pressed. If Android Auto starts by itself while the radio plays, the radio still goes on: not solved yet
+  In a 340i F30 the phone's sound comes back after RADIO once play is pressed. If Android Auto starts by itself while the radio plays, the radio still goes on: the next version has a correction
 
 ## 1.8.2 beta
 

@@ -308,7 +308,7 @@ def main():
         time.sleep(1.5)
         quiet = played(at)
         check("the car at its minimum: the music is silent", len(quiet) > 48000 * 4 and not any(quiet))
-        for lv, want in ((33, 2000), (60, 8000)):
+        for lv, want in ((28, 2000), (33, 8000)):
             tell("level %d 25" % lv)
             time.sleep(0.7)
             v = power(played(at)[-48000:], 440, 48000, 2)

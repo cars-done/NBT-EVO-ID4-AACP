@@ -979,8 +979,13 @@ void showAutostart() {
 }
 
 void openAsked() {
+    // when, in ms since the start: the car may set its clock meanwhile
+    char t[16];
+    const int n = snprintf(t, sizeof t, "%u\n", (unsigned)nowMs());
     const int fd = open(NBT_AAD4_OPEN_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd >= 0) close(fd);
+    if (fd < 0) return;
+    if (write(fd, t, n) != n) alog("open: not written");
+    close(fd);
 }
 
 bool onOpen(void*, const bmw::Parcel&) {
@@ -1041,6 +1046,13 @@ const char* clusterType() {
     if (f) { if (fscanf(f, "%15s", w) != 1) w[0] = 0; fclose(f); }
     return !strcmp(w, "auto") ? "auto" : !strcmp(w, "6wa") ? "6wa" : !strcmp(w, "6wb") ? "6wb" : "";
 }
+void putWord(const char* p, const char* word) {   // "": the file goes
+    if (!*word) { unlink(p); return; }
+    FILE* f = fopen(p, "w");
+    if (!f) return;
+    const bool written = fprintf(f, "%s\n", word) > 0;
+    if (fclose(f) != 0 || !written) { unlink(p); alog("%s: not written, taken away", p); }   // a full disk: an empty file would count as chosen
+}
 void showCluster() {
     const char* t = clusterType();
     setText(kClusterModel, !*t ? "Directions in cluster: Off" :
@@ -1052,8 +1064,7 @@ bool onCluster(void*, const bmw::Parcel&) {
     const char* next = !*t ? "auto" : *t == 'a' ? "6wa" : t[2] == 'a' ? "6wb" : "";
     char p[200];
     progPath(p, sizeof p, "cluster.type");
-    if (*next) { FILE* f = fopen(p, "w"); if (f) { fprintf(f, "%s\n", next); fclose(f); } }
-    else unlink(p);
+    putWord(p, next);
     alog("cluster: %s", *clusterType() ? clusterType() : "off");
     showCluster();
     return true;
@@ -1098,9 +1109,7 @@ void progWord(const char* name, char* w, size_t n) {
 void progPut(const char* name, const char* word) {   // "": the file goes
     char p[200];
     progPath(p, sizeof p, name);
-    if (!*word) { unlink(p); return; }
-    FILE* f = fopen(p, "w");
-    if (f) { fprintf(f, "%s\n", word); fclose(f); }
+    putWord(p, word);
 }
 void showSettings() {
     if (!g_app) return;
@@ -1208,8 +1217,7 @@ bool onSound(void*, const bmw::Parcel&) {
     if (underAndroidAuto("sound")) return true;
     char p[160];
     path(p, sizeof p, "sound-bluetooth");
-    if (exists("sound-bluetooth")) unlink(p);
-    else { FILE* f = fopen(p, "w"); if (f) { fputs("bluetooth\n", f); fclose(f); } }
+    putWord(p, exists("sound-bluetooth") ? "" : "bluetooth");
     alog("sound and calls: %s", exists("sound-bluetooth") ? "Bluetooth" : "CarPlay");
     if (serviceAlive()) note("Press Restart {app} to switch", 10000);
     showSound();
@@ -1221,9 +1229,8 @@ bool onConnection(void*, const bmw::Parcel&) {
     char p[160];
     path(p, sizeof p, "connection");
     const int was = connection();
-    const char* word = was == kWireless ? "wired\n" : was == kWired && progHas("nbt-wifi") ? "stick\n" : NULL;
-    if (!word) unlink(p);
-    else { FILE* f = fopen(p, "w"); if (f) { fputs(word, f); fclose(f); } }
+    const char* word = was == kWireless ? "wired" : was == kWired && progHas("nbt-wifi") ? "stick" : "";
+    putWord(p, word);
     alog("connection: %s", connection() == kWired ? "wired" : connection() == kAdapter ? "USB Wi-Fi adapter" : "wireless");
     showConnection();
     if (serviceAlive()) note("Press Restart {app} to switch", 10000);
@@ -1234,9 +1241,7 @@ bool onAutostart(void*, const bmw::Parcel&) {
     if (underAndroidAuto("start with the car")) { showAutostart(); return true; }   // the box back as it was
     char p[160];
     path(p, sizeof p, "autostart");
-    const bool on = !exists("autostart");
-    if (on) { FILE* f = fopen(p, "w"); if (f) { fputs("nbt-aad\n", f); fclose(f); } }
-    else unlink(p);
+    putWord(p, exists("autostart") ? "" : "nbt-aad");
     alog("start with the car: %s", exists("autostart") ? "on" : "off");
     showAutostart();
     return true;

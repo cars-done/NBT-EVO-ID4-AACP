@@ -14,6 +14,10 @@ Park the car, gear in P, for everything that does not need a drive. On a drive t
 | T3 | The same: turn, push and tilt the controller for a few minutes as usual, with the hand on it | Nothing moves twice, and nothing opens that you did not choose |
 | T4 | MENU twice. In iDrive, write a letter on the touchpad where you can enter text, for example a destination. Then back to the phone | iDrive reads the letter as before. The swipes work the phone again |
 | T5 | Settings > **Touchpad (test)**: Off | The touchpad does nothing on the phone's screen |
+| T6 | Radio on, then leave the car parked for an hour or more. Start it with the radio still on, and let Android Auto start by itself. If the phone does not play, press play | The phone's music plays within about 15 seconds, not the radio. Save logs in any case, please |
+| T7 | CarPlay, "Sound and calls" on CarPlay: a call of 2 minutes, parked, the volume as usual. First the other person speaks alone for 20 seconds while you say nothing, then the same with both of the car's microphones covered. Then you speak, then both at once. Ask about echo and about missing words | Little or no echo. No words of yours missing, except perhaps while both speak at once. Save logs in any case, please |
+| T8 | CarPlay, "Sound and calls" on CarPlay, music: turn the volume from the middle slowly down to the lowest | It gets quieter evenly, and is silent at the lowest. At a low volume it is about as loud as over Bluetooth |
+| T9 | Android Auto by cable with a phone that is locked and has never been used with the car. Wait two minutes, then unlock it and answer its questions | Android Auto starts by itself within about a minute, or the menu says "Unplug the phone and plug it in again" and that helps |
 
 If the touchpad does nothing, or too much: swipe and tap a few times, then Save logs, please.
 

@@ -2,11 +2,15 @@
 // Android Auto's sound comes over the phone's Bluetooth, a source of the car's own. After RADIO the car stays on the radio, also when Android Auto
 // is back and the phone plays again. So when the phone starts to play, and the car plays something else, the car's ConnectionMaster (MOST function
 // block 03) is asked for the phone's source. Nothing is ever taken away again: the next source is the driver's choice.
+// The car tells its sources when they change. After a cold start with the radio on nothing changes, so the phone played and nobody heard it (an
+// owner's log of 2027-01-01). So the ConnectionMaster is asked once per start to tell us too: it answers with what it has now and then with each
+// change. That changes nothing in the car, and stop() takes it back. Asked again when MOST was away, or when the phone plays and no answer came.
 // It also writes down which sources the car has, whenever that changes. NBT_PLAY_SOURCE=0: only that.
-// Not seen in an iDrive 4 yet: the request and the numbers are the original NBT's, where they work.
+// The request for the phone's source works in an iDrive 4 (NBTevo_E16382A, 2027-01-01). Being told has worked in an original NBT, not
+// tried in an iDrive 4 yet.
 //   playing(), ended()        the session's thread
 //   onMessage(), onRegistry() the MOST callback thread: they only note things
-//   service()                 main's thread: the only one that sends
+//   service(), stop()         main's thread: the only one that sends
 #ifndef NBT_PHONE_SOURCE_HPP
 #define NBT_PHONE_SOURCE_HPP
 
@@ -25,19 +29,20 @@ class PhoneSource {
 public:
     enum { kPhone = 0x0C7, kCall = 0x090, kCall2 = 0x093, kPlaying = 2,
            kSettleMs = 1000, kAnswerMs = 2000, kAgainMs = 3000, kTries = 3, kGiveUpMs = 20000,
-           kSources = 8, kLogLines = 300 };   // sources looked at, lines in a run
+           kSources = 8, kLogLines = 300, kUnitLo = 0x1000, kUnitHi = 0x10FF };   // sources looked at, lines in a run
 
     PhoneSource() : most_(NULL), ask_(false), addr_(0), inst_(0), state_(0), started_(false), startedAt_(0), first_(0), tries_(0), handle_(0), askedAt_(0),
-                    waiting_(false), result_(0), code_(-1), known_(false), len_(0), lines_(0) {
+                    waiting_(false), result_(0), code_(-1), looks_(0), lookedAt_(0), me_(0), at_(0), told_(false), known_(false), len_(0), lines_(0) {
         pthread_mutex_init(&m_, NULL);
     }
 
-    // Before the client starts. ask = false: only the log.
+    // Before the client starts. ask = false: only the log, nothing is sent.
     bool attach(most::Client& c, bool ask) {
         namespace cm = most::connmaster;
         ask_ = ask;
-        if ((ask && (!c.allowHeadUnit(cm::kFBlock, cm::kFktBuild, cm::kFktRemove) || !c.addRoute(cm::kFBlock, most::kAny, cm::kFktBuild, most::kAny, &message, this))) ||
-            !c.addRoute(cm::kFBlock, most::kAny, cm::kFktTable, most::kOpStatus, &message, this) || !c.addRegistryListener(&registry, this)) return false;
+        if ((ask && (!c.allowExact(cm::kFBlock, 0, cm::kFktNotify, cm::kOpSet, kUnitLo, kUnitHi) || !c.allowHeadUnit(cm::kFBlock, cm::kFktBuild, cm::kFktRemove) || !c.addRoute(cm::kFBlock, most::kAny, cm::kFktBuild, most::kAny, &message, this))) ||
+            !c.addRoute(cm::kFBlock, most::kAny, cm::kFktTable, most::kOpStatus, &message, this) ||
+            (ask && !c.addRoute(cm::kFBlock, most::kAny, cm::kFktNotify, cm::kOpError, &message, this)) || !c.addRegistryListener(&registry, this)) return false;
         most_ = &c;
         return true;
     }
@@ -54,26 +59,35 @@ public:
 
     void service(uint32_t now) {
         if (!most_ || !ask_) return;
+        const bool up = most_->state() == most::kUp;
+        const uint16_t me = most_->selfAddress();
         pthread_mutex_lock(&m_);
+        if (looks_ && (!up || me != me_ || (addr_ && addr_ != at_))) {   // the car may have forgotten us, and what it had may be old
+            looks_ = 0;
+            told_ = known_ = false;
+            len_ = 0;
+        }
+        if (up && me && addr_ && !told_ && looks_ < kTries && (!looks_ || now - lookedAt_ >= kAnswerMs)) look(now, me);
         if (waiting_ && (result_ || now - askedAt_ >= kAnswerMs)) {
             printf("[Sound] the car %s (code %d)\n", result_ > 0 ? "takes the phone's sound" : result_ < 0 ? "refuses the phone's sound" : "does not answer", code_);
             waiting_ = false;
-            if (result_ > 0) stop();
+            if (result_ > 0) settled();
         }
         if (started_ && !startedAt_) {                       // from here on, and only if the car is on something else now
             startedAt_ = now ? now : 1;
             tries_ = 0;
+            if (!told_ && !known_ && looks_ >= kTries) looks_ = 0;   // no answer so far: asked again
             first_ = source();
-            if (has(kPhone)) stop();
+            if (has(kPhone)) settled();
         }
-        if (started_ && !waiting_ && now - startedAt_ >= kSettleMs) {
+        if (started_ && startedAt_ && !waiting_ && now - startedAt_ >= kSettleMs) {   // startedAt_: it may have begun anew meanwhile
             const uint16_t s = source();
-            if (has(kPhone)) stop();                         // it changed by itself
-            else if (s && first_ && s != first_) stop();     // the driver chose another one meanwhile
+            if (has(kPhone)) settled();                      // it changed by itself
+            else if (s && first_ && s != first_) settled();  // the driver chose another one meanwhile
             else if (now - startedAt_ >= kGiveUpMs || tries_ >= kTries) {
                 printf("[Sound] %s\n", known_ ? "the car stays on its own source" : "the car has not named its source, so nothing is asked");
-                stop();
-            } else if (known_ && addr_ && most_->state() == most::kUp && !busy() && (!tries_ || now - askedAt_ >= kAgainMs)) {
+                settled();
+            } else if (known_ && addr_ && up && !busy() && (!tries_ || now - askedAt_ >= kAgainMs)) {
                 if (s) first_ = s;
                 ask(now);
             }
@@ -81,9 +95,19 @@ public:
         pthread_mutex_unlock(&m_);
     }
 
+    void stop() {   // the program ends: the car need not tell us any more
+        if (!most_ || !ask_ || most_->state() != most::kUp) return;
+        pthread_mutex_lock(&m_);
+        const bool on = looks_ && at_ && me_ == most_->selfAddress();
+        const most::Msg q = most::connmaster::tableNotify(false, at_, inst_, me_);
+        ask_ = false;
+        pthread_mutex_unlock(&m_);
+        if (on) most_->send(q);
+    }
+
 private:
     // all of these: m_ held
-    void stop() { started_ = false; startedAt_ = 0; }
+    void settled() { started_ = false; startedAt_ = 0; }
     unsigned id(size_t i) const { return (unsigned)(table_[i] << 8 | table_[i + 1]); }
     bool has(unsigned which) const { for (size_t i = 0; i + 3 <= len_; i += 3) if (id(i) == which) return true; return false; }
     // what the car plays, 0 = nothing. Something that only interrupts is no source.
@@ -96,6 +120,17 @@ private:
     bool busy() const {
         for (size_t i = 0; i + 3 <= len_; i += 3) if (passing(id(i)) || table_[i + 2] != 0) return true;
         return false;
+    }
+    void look(uint32_t now, uint16_t me) {
+        const int n = ++looks_;
+        lookedAt_ = now;
+        me_ = me;
+        at_ = addr_;
+        const most::Msg q = most::connmaster::tableNotify(true, addr_, inst_, me);
+        pthread_mutex_unlock(&m_);                               // as in ask()
+        const bool ok = most_->send(q);
+        printf("[Sound] the car is asked to tell its sources, try %d%s\n", n, ok ? "" : ": could not be sent");
+        pthread_mutex_lock(&m_);
     }
     void ask(uint32_t now) {
         handle_ = (uint16_t)(0x4B00 | ((handle_ + 1) & 0xff));   // away from iDrive's own and from carplay_sound.hpp's
@@ -128,8 +163,11 @@ private:
         char line[16 * kSources + 32] = "";
         const uint16_t me = most_->selfAddress();
         pthread_mutex_lock(&m_);
-        if (v.fkt == cm::kFktTable) {
+        if (v.fkt == cm::kFktNotify) {
+            if (looks_ && me && v.dst == me) snprintf(line, sizeof line, "[Sound] the car does not tell its sources (error %02x)", v.len ? v.data[0] : 0);
+        } else if (v.fkt == cm::kFktTable) {
             // 00 00, then for each connection its number (16 bits, high byte first) and state: 0 plays, 4 muted by another
+            if (looks_ && me && v.dst == me) told_ = true;
             if (v.len >= 2 && (v.len - 2) % 3 == 0) note(v.data + 2, v.len - 2, line, sizeof line);
         } else if (waiting_ && !result_) {
             const bool ours = cm::resultAckHandle(v.data, v.len) == (int)handle_;
@@ -174,6 +212,10 @@ private:
     uint32_t askedAt_;
     bool waiting_;
     int result_, code_;
+    int looks_;              // how often the car was asked to tell us, since MOST is there
+    uint32_t lookedAt_;
+    uint16_t me_, at_;       // our address and the ConnectionMaster's then
+    bool told_;              // it did
     bool known_;             // a table came
     uint8_t table_[3 * kSources];
     size_t len_;
